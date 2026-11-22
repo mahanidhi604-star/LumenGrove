@@ -40,8 +40,8 @@
 // 2. NETWORK, MQTT & SUPABASE CREDENTIALS
 // ============================================================================
 // Wi-Fi Credentials
-const char *WIFI_SSID = "GalaxyM12";      // TODO: UPDATE WI-FI SSID
-const char *WIFI_PASSWORD = "galaxy1234"; // TODO: UPDATE WI-FI PASSWORD
+const char *WIFI_SSID = "Rohan";      // TODO: UPDATE WI-FI SSID
+const char *WIFI_PASSWORD = "rohan123"; // TODO: UPDATE WI-FI PASSWORD
 
 // Public HiveMQ MQTT Broker (TCP Port 1883 for ESP32)
 const char *MQTT_BROKER = "broker.hivemq.com";
