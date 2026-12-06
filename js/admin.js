@@ -1351,8 +1351,11 @@ const renderComplaintsHub = () => {
   `;
 };
 
-// Main Admin & Technician Command Center View
+// Main Admin & Technician Command Center View (delegates to Sensor Dashboard)
 function admin(isExplicitTech = false) {
+  if (typeof window.renderSensorDashboard === 'function') {
+    return window.renderSensorDashboard(isExplicitTech);
+  }
   const isHashTech = location.hash.includes('tech');
   const isTechMode = !!(isExplicitTech || isHashTech || (window.S && window.S.u && window.S.u.role === 'technician'));
   if (window.S) window.S.isTechMode = isTechMode;

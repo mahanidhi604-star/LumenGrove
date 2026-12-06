@@ -16,6 +16,7 @@
 #include <LiquidCrystal_I2C.h>
 #include <SPI.h>
 #include <MFRC522.h>
+#include "secrets.h"
 
 // ============================================================================
 // 1. HARDWARE GPIO PIN DEFINITIONS & CONSTANTS
@@ -39,20 +40,20 @@
 // ============================================================================
 // 2. NETWORK, MQTT & SUPABASE CREDENTIALS
 // ============================================================================
-// Wi-Fi Credentials
-const char *WIFI_SSID = "Rohan";      // TODO: UPDATE WI-FI SSID
-const char *WIFI_PASSWORD = "rohan123"; // TODO: UPDATE WI-FI PASSWORD
+// Wi-Fi Credentials (loaded from gitignored src/secrets.h)
+const char *WIFI_SSID = SECRET_WIFI_SSID;
+const char *WIFI_PASSWORD = SECRET_WIFI_PASSWORD;
 
 // Public HiveMQ MQTT Broker (TCP Port 1883 for ESP32)
 const char *MQTT_BROKER = "broker.hivemq.com";
 const int MQTT_PORT = 1883;
-const char *MQTT_TOPIC = "lumengrove/stations/station_01/rent";
-const char *MQTT_CLIENT_ID = "LumenGrove_ESP32_Station01";
+const char *MQTT_TOPIC = "lumengrove/stations/library/rent";
+const char *MQTT_CLIENT_ID = "LumenGrove_ESP32_Library";
 
 // Supabase Project Endpoint & Anon Key
 const char *SUPABASE_URL = "https://jbwwlyebmpamangwlgog.supabase.co";
 const char *SUPABASE_ANON_KEY = "sb_publishable_kX0xur9mOPSfjhFQlvuvyA_9t2GJv7t";
-const char *DEFAULT_STATION_ID = "station_01";
+const char *DEFAULT_STATION_ID = "library";
 
 // ============================================================================
 // 3. OBJECT INSTANCES & GLOBALS
