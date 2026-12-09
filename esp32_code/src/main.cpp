@@ -16,6 +16,8 @@
 #include <LiquidCrystal_I2C.h>
 #include <SPI.h>
 #include <MFRC522.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
 #include <time.h>
 
 // ============================================================================
@@ -34,9 +36,10 @@
 #define RFID_MISO_PIN 19 // Default VSPI MISO (GPIO 19)
 #define RFID_MOSI_PIN 23 // Default VSPI MOSI (GPIO 23)
 
+#define TEMP_PROBE_PIN 15 // DS18B20 1-Wire DQ pin (GPIO 15, requires 4.7k pull-up to 3.3V)
+
 // Reserved pins for upcoming components (not active in this step):
 // - Solenoid + Relay IN: GPIO 5
-// - Temperature Probe DQ: GPIO 15
 #define UNLOCK_PULSE_MS 2000 // Lock release pulse duration in milliseconds
 
 // ============================================================================
@@ -62,6 +65,8 @@ const char *DEFAULT_STATION_ID = "library";
 // ============================================================================
 LiquidCrystal_I2C lcd(LCD_I2C_ADDR, LCD_COLUMNS, LCD_ROWS);
 MFRC522 rfid(RFID_SS_PIN, RFID_RST_PIN);
+OneWire oneWire(TEMP_PROBE_PIN);
+DallasTemperature tempSensor(&oneWire);
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
 
@@ -81,6 +86,8 @@ void handleReturnTap(const String &rfidUid);
 String findRentedBankByRfidOrLatest(const String &rfidUid, String &outRentalId, String &outRentalStatus);
 bool updatePowerBankReturned(const char *bankId);
 bool completeSupabaseRental(const char *rentalId, const char *currentStatus);
+void updateThermalTelemetry();
+bool pushTemperatureToSupabase(float tempC);
 void onMqttMessage(char *topic, byte *payload, unsigned int length);
 void handleRentCommand(const char *stationId, const char *bankId, const char *userId);
 bool updatePowerBankRented(const char *bankId);
@@ -126,6 +133,9 @@ void loop()
   // Poll MFRC522 RFID reader for power bank return tap
   checkRfidReturn();
 
+  // Read DS18B20 thermal probe (Serial every 2s, Supabase every 5s)
+  updateThermalTelemetry();
+
   // Reset LCD back to Idle state after timeout
   if (lcdShowingRentState && millis() >= lcdResetAtMs)
   {
@@ -156,10 +166,21 @@ void setupHardware()
   rfid.PCD_SetAntennaGain(rfid.RxGain_max);
 
   byte rfidVer = rfid.PCD_ReadRegister(rfid.VersionReg);
-  Serial.printf("[HARDWARE] I2C LCD & MFRC522 RFID initialized (MFRC522 VersionReg: 0x%02X).\n", rfidVer);
+  byte txCtrl = rfid.PCD_ReadRegister(rfid.TxControlReg);
+  Serial.printf("[ESP32] Chip: %s | PSRAM: %s\n", ESP.getChipModel(), psramFound() ? "YES (GPIO 16/17 reserved!)" : "NO");
+  Serial.printf("[HARDWARE] I2C LCD & MFRC522 RFID initialized (VersionReg: 0x%02X, TxControlReg: 0x%02X).\n", rfidVer, txCtrl);
   if (rfidVer == 0x00 || rfidVer == 0xFF)
   {
     Serial.println(F("[RFID WARNING] MFRC522 not detected! Check 3.3V, GND, SS(16), RST(2), SCK(18), MISO(19), MOSI(23)."));
+  }
+
+  // DS18B20 Thermal Probe on GPIO 15
+  tempSensor.begin();
+  int sensorCount = tempSensor.getDeviceCount();
+  Serial.printf("[THERMAL] DS18B20 initialized on GPIO %d (Sensors found: %d)\n", TEMP_PROBE_PIN, sensorCount);
+  if (sensorCount == 0)
+  {
+    Serial.println(F("[THERMAL WARNING] No DS18B20 detected! Check 4.7k pull-up resistor between DQ(15) & 3.3V."));
   }
 }
 
@@ -780,6 +801,77 @@ bool completeSupabaseRental(const char *rentalId, const char *currentStatus)
   if (httpCode < 200 || httpCode >= 300)
   {
     Serial.printf("[SUPABASE ERROR] Rental return PATCH failed: %s\n", http.getString().c_str());
+  }
+  http.end();
+  return (httpCode >= 200 && httpCode < 300);
+}
+
+// ============================================================================
+// 12. THERMAL PROBE TELEMETRY (DS18B20 -> SERIAL EVERY 2s + SUPABASE EVERY 5s)
+// ============================================================================
+void updateThermalTelemetry()
+{
+  static unsigned long lastReadMs = 0;
+  static unsigned long lastPushMs = 0;
+
+  if (millis() - lastReadMs < 2000)
+    return;
+  lastReadMs = millis();
+
+  tempSensor.requestTemperatures();
+  float tempC = tempSensor.getTempCByIndex(0);
+  float tempF = DallasTemperature::toFahrenheit(tempC);
+
+  if (tempC == DEVICE_DISCONNECTED_C || tempC <= -126.0f)
+  {
+    Serial.printf("[THERMAL ERROR] Probe disconnected on GPIO %d (-127 C). Check 3.3V, GND, and 4.7k pull-up.\n", TEMP_PROBE_PIN);
+    return;
+  }
+
+  const char *thermalStatus = (tempC >= 45.0f) ? "OVERHEAT_WARN" : (tempC >= 38.0f ? "WARM" : "NORMAL");
+  Serial.printf("[THERMAL] Station: %s | Temp: %.2f C (%.2f F) | Status: %s | WiFi: %s\n",
+                DEFAULT_STATION_ID, tempC, tempF, thermalStatus,
+                (WiFi.status() == WL_CONNECTED) ? "OK" : "OFFLINE");
+
+  if (WiFi.status() == WL_CONNECTED && millis() - lastPushMs >= 5000)
+  {
+    lastPushMs = millis();
+    pushTemperatureToSupabase(tempC);
+  }
+}
+
+bool pushTemperatureToSupabase(float tempC)
+{
+  WiFiClientSecure secureClient;
+  secureClient.setInsecure();
+  HTTPClient http;
+
+  String url = String(SUPABASE_URL) + "/rest/v1/station_telemetry";
+  if (!http.begin(secureClient, url))
+  {
+    Serial.println(F("[THERMAL DB ERROR] HTTPClient begin failed"));
+    return false;
+  }
+
+  http.addHeader("apikey", SUPABASE_ANON_KEY);
+  http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("Prefer", "return=minimal");
+
+  JsonDocument bodyDoc;
+  bodyDoc["station_id"] = DEFAULT_STATION_ID;
+  bodyDoc["solar_watts"] = 0;
+  bodyDoc["panel_temp_c"] = roundf(tempC * 100.0f) / 100.0f;
+  bodyDoc["battery_reserve_pct"] = 0;
+
+  String payload;
+  serializeJson(bodyDoc, payload);
+
+  int httpCode = http.POST(payload);
+  Serial.printf("[THERMAL DB] POST station_telemetry -> HTTP %d (panel_temp_c: %.2f C)\n", httpCode, tempC);
+  if (httpCode < 200 || httpCode >= 300)
+  {
+    Serial.printf("[THERMAL DB ERROR] %s\n", http.getString().c_str());
   }
   http.end();
   return (httpCode >= 200 && httpCode < 300);
