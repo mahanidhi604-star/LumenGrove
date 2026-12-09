@@ -147,11 +147,12 @@ void setupHardware()
   lcd.backlight();
   lcd.clear();
 
-  // SPI and MFRC522 RFID
+  // SPI and MFRC522 RFID (let MFRC522 manage SS pin 16 directly via GPIO)
   pinMode(RFID_SS_PIN, OUTPUT);
   digitalWrite(RFID_SS_PIN, HIGH);
-  SPI.begin(RFID_SCK_PIN, RFID_MISO_PIN, RFID_MOSI_PIN, RFID_SS_PIN);
+  SPI.begin(RFID_SCK_PIN, RFID_MISO_PIN, RFID_MOSI_PIN);
   rfid.PCD_Init();
+  delay(50);
   rfid.PCD_SetAntennaGain(rfid.RxGain_max);
 
   byte rfidVer = rfid.PCD_ReadRegister(rfid.VersionReg);
