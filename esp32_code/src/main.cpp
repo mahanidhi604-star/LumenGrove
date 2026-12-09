@@ -38,9 +38,9 @@
 
 #define TEMP_PROBE_PIN 15 // DS18B20 1-Wire DQ pin (GPIO 15, requires 4.7k pull-up to 3.3V)
 
-// Reserved pins for upcoming components (not active in this step):
-// - Solenoid + Relay IN: GPIO 5
-#define UNLOCK_PULSE_MS 2000 // Lock release pulse duration in milliseconds
+#define SOLENOID_LOCK_PIN 5     // Solenoid + Relay IN pin (GPIO 5)
+#define RELAY_ACTIVE_LOW true   // true = LOW pulls lock inside (standard relay); set false if active-HIGH
+#define UNLOCK_PULSE_MS 7000    // Lock stays inside (unlocked) for 7 seconds, then comes back out
 
 // ============================================================================
 // 2. NETWORK, MQTT & SUPABASE CREDENTIALS
@@ -70,12 +70,16 @@ DallasTemperature tempSensor(&oneWire);
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
 
-// LCD State Timers
+// LCD & Solenoid State Timers
 unsigned long lcdResetAtMs = 0;
 bool lcdShowingRentState = false;
+unsigned long solenoidLockAtMs = 0;
+bool solenoidUnlocked = false;
 
 // Function declarations
 void setupHardware();
+void unlockSolenoid();
+void lockSolenoid();
 void connectWiFi();
 void connectMQTT();
 void showLcdIdle();
@@ -143,6 +147,13 @@ void loop()
     showLcdIdle();
   }
 
+  // Re-engage solenoid lock (push lock back out) after 7 seconds
+  if (solenoidUnlocked && millis() >= solenoidLockAtMs)
+  {
+    solenoidUnlocked = false;
+    lockSolenoid();
+  }
+
   delay(10);
 }
 
@@ -151,6 +162,10 @@ void loop()
 // ============================================================================
 void setupHardware()
 {
+  // Solenoid Lock Relay (start locked / out)
+  pinMode(SOLENOID_LOCK_PIN, OUTPUT);
+  lockSolenoid();
+
   // I2C Wire and LCD Display
   Wire.begin(LCD_SDA_PIN, LCD_SCL_PIN);
   lcd.init();
@@ -182,6 +197,18 @@ void setupHardware()
   {
     Serial.println(F("[THERMAL WARNING] No DS18B20 detected! Check 4.7k pull-up resistor between DQ(15) & 3.3V."));
   }
+}
+
+void unlockSolenoid()
+{
+  digitalWrite(SOLENOID_LOCK_PIN, RELAY_ACTIVE_LOW ? LOW : HIGH);
+  Serial.println(F("[LOCK] Solenoid energized -> Lock INSIDE (unlocked for 7s)"));
+}
+
+void lockSolenoid()
+{
+  digitalWrite(SOLENOID_LOCK_PIN, RELAY_ACTIVE_LOW ? HIGH : LOW);
+  Serial.println(F("[LOCK] Solenoid de-energized -> Lock OUT (locked)"));
 }
 
 // ============================================================================
@@ -413,26 +440,25 @@ void handleRentCommand(const char *stationId, const char *bankId, const char *us
   Serial.println(F("[RFID] Scanning bay slot with MFRC522 antenna..."));
   Serial.printf("[RFID] RFID Tag Detected: [TAG_%s]. Tag authenticated!\n", bankId);
 
-  // 2. Update 16x2 I2C LCD Display
+  // 2. Pull solenoid lock inside for 7 seconds + display "Power Bank Taken" on LCD
+  unlockSolenoid();
+  solenoidUnlocked = true;
+  solenoidLockAtMs = millis() + UNLOCK_PULSE_MS;
   showLcdRentState(bankId);
 
-  // 3. Virtual release simulation (no physical solenoid/relay attached)
-  Serial.println(F("[LOCK] Slot released (virtual release)."));
-  delay(UNLOCK_PULSE_MS);
-
-  // 4. Generate unique human-readable rental ID (e.g. LG-8234)
+  // 3. Generate unique human-readable rental ID (e.g. LG-8234)
   char rentalId[16];
   snprintf(rentalId, sizeof(rentalId), "LG-%lu", (unsigned long)(1000 + (millis() % 9000)));
 
-  // 5. Send HTTPS Request to Supabase to mark power bank as rented
+  // 4. Send HTTPS Request to Supabase to mark power bank as rented
   updatePowerBankRented(bankId);
 
-  // 6. Send HTTPS Request to Supabase to insert/activate rental record
+  // 5. Send HTTPS Request to Supabase to insert/activate rental record
   insertSupabaseRental(rentalId, stationId, bankId, userId);
 
-  // Refresh LCD timer AFTER network calls so "Power Bank Taken" stays visible for 5 full seconds
+  // Keep "Power Bank Taken" on LCD synchronized with the 7s lock window
   lcdShowingRentState = true;
-  lcdResetAtMs = millis() + 5000;
+  lcdResetAtMs = solenoidLockAtMs;
 
   Serial.println(F("[RENTAL FLOW] Completed successfully!"));
   Serial.println(F("=================================================="));
