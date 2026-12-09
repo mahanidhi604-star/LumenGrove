@@ -16,7 +16,7 @@
 #include <LiquidCrystal_I2C.h>
 #include <SPI.h>
 #include <MFRC522.h>
-#include "secrets.h"
+#include <time.h>
 
 // ============================================================================
 // 1. HARDWARE GPIO PIN DEFINITIONS & CONSTANTS
@@ -28,27 +28,29 @@
 #define LCD_COLUMNS 16
 #define LCD_ROWS 2
 
-#define RFID_SS_PIN 5    // SPI SS / SDA for MFRC522 (GPIO 5)
+#define RFID_SS_PIN 16   // SPI SS / SDA for MFRC522 (GPIO 16)
 #define RFID_RST_PIN 2   // Reset pin for MFRC522 (GPIO 2)
 #define RFID_SCK_PIN 18  // Default VSPI SCK (GPIO 18)
 #define RFID_MISO_PIN 19 // Default VSPI MISO (GPIO 19)
 #define RFID_MOSI_PIN 23 // Default VSPI MOSI (GPIO 23)
 
-// Solenoid / Relay: Not connected in hardware (virtual / simulated)
+// Reserved pins for upcoming components (not active in this step):
+// - Solenoid + Relay IN: GPIO 5
+// - Temperature Probe DQ: GPIO 15
 #define UNLOCK_PULSE_MS 2000 // Lock release pulse duration in milliseconds
 
 // ============================================================================
 // 2. NETWORK, MQTT & SUPABASE CREDENTIALS
 // ============================================================================
-// Wi-Fi Credentials (loaded from gitignored src/secrets.h)
-const char *WIFI_SSID = SECRET_WIFI_SSID;
-const char *WIFI_PASSWORD = SECRET_WIFI_PASSWORD;
+// Wi-Fi Credentials (type your 2.4 GHz Wi-Fi SSID and password below)
+const char *WIFI_SSID = "GalaxyM12";
+const char *WIFI_PASSWORD = "galaxym12";
 
 // Public HiveMQ MQTT Broker (TCP Port 1883 for ESP32)
 const char *MQTT_BROKER = "broker.hivemq.com";
 const int MQTT_PORT = 1883;
-const char *MQTT_TOPIC = "lumengrove/stations/library/rent";
-const char *MQTT_CLIENT_ID = "LumenGrove_ESP32_Library";
+const char *MQTT_TOPIC = "lumengrove/stations/+/rent"; // Wildcard: responds to any station
+const char *MQTT_CLIENT_ID = "LumenGrove_ESP32_Station";
 
 // Supabase Project Endpoint & Anon Key
 const char *SUPABASE_URL = "https://jbwwlyebmpamangwlgog.supabase.co";
@@ -73,6 +75,12 @@ void connectWiFi();
 void connectMQTT();
 void showLcdIdle();
 void showLcdRentState(const char *bankId);
+void showLcdReturnState();
+void checkRfidReturn();
+void handleReturnTap(const String &rfidUid);
+String findRentedBankByRfidOrLatest(const String &rfidUid, String &outRentalId, String &outRentalStatus);
+bool updatePowerBankReturned(const char *bankId);
+bool completeSupabaseRental(const char *rentalId, const char *currentStatus);
 void onMqttMessage(char *topic, byte *payload, unsigned int length);
 void handleRentCommand(const char *stationId, const char *bankId, const char *userId);
 bool updatePowerBankRented(const char *bankId);
@@ -115,6 +123,9 @@ void loop()
   }
   mqttClient.loop();
 
+  // Poll MFRC522 RFID reader for power bank return tap
+  checkRfidReturn();
+
   // Reset LCD back to Idle state after timeout
   if (lcdShowingRentState && millis() >= lcdResetAtMs)
   {
@@ -137,10 +148,18 @@ void setupHardware()
   lcd.clear();
 
   // SPI and MFRC522 RFID
+  pinMode(RFID_SS_PIN, OUTPUT);
+  digitalWrite(RFID_SS_PIN, HIGH);
   SPI.begin(RFID_SCK_PIN, RFID_MISO_PIN, RFID_MOSI_PIN, RFID_SS_PIN);
   rfid.PCD_Init();
+  rfid.PCD_SetAntennaGain(rfid.RxGain_max);
 
-  Serial.println(F("[HARDWARE] I2C LCD & MFRC522 RFID initialized."));
+  byte rfidVer = rfid.PCD_ReadRegister(rfid.VersionReg);
+  Serial.printf("[HARDWARE] I2C LCD & MFRC522 RFID initialized (MFRC522 VersionReg: 0x%02X).\n", rfidVer);
+  if (rfidVer == 0x00 || rfidVer == 0xFF)
+  {
+    Serial.println(F("[RFID WARNING] MFRC522 not detected! Check 3.3V, GND, SS(16), RST(2), SCK(18), MISO(19), MOSI(23)."));
+  }
 }
 
 // ============================================================================
@@ -181,6 +200,19 @@ void showLcdRentState(const char *bankId)
   lcdShowingRentState = true;
   lcdResetAtMs = millis() + 5000; // Return to idle after 5 seconds
   Serial.printf("[LCD] State -> Renting (%s | %s)\n", "Power Bank Taken", line2);
+}
+
+void showLcdReturnState()
+{
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("Bank Returned   "); // 16 chars exact
+  lcd.setCursor(0, 1);
+  lcd.print("Thank You!      "); // 16 chars exact
+
+  lcdShowingRentState = true;
+  lcdResetAtMs = millis() + 5000; // Return to idle after 5 seconds
+  Serial.println(F("[LCD] State -> Returned (Bank Returned | Thank You!)"));
 }
 
 // ============================================================================
@@ -248,6 +280,7 @@ void connectWiFi()
   if (WiFi.status() == WL_CONNECTED)
   {
     Serial.printf("[WIFI] Connected! Local IP: %s\n", WiFi.localIP().toString().c_str());
+    configTime(0, 0, "pool.ntp.org", "time.nist.gov");
     lcd.clear();
     lcd.setCursor(0, 0);
     lcd.print("WiFi Connected! ");
@@ -372,8 +405,12 @@ void handleRentCommand(const char *stationId, const char *bankId, const char *us
   // 5. Send HTTPS Request to Supabase to mark power bank as rented
   updatePowerBankRented(bankId);
 
-  // 6. Send HTTPS Request to Supabase to insert rental record
+  // 6. Send HTTPS Request to Supabase to insert/activate rental record
   insertSupabaseRental(rentalId, stationId, bankId, userId);
+
+  // Refresh LCD timer AFTER network calls so "Power Bank Taken" stays visible for 5 full seconds
+  lcdShowingRentState = true;
+  lcdResetAtMs = millis() + 5000;
 
   Serial.println(F("[RENTAL FLOW] Completed successfully!"));
   Serial.println(F("=================================================="));
@@ -478,6 +515,26 @@ bool insertSupabaseRental(const char *rentalId, const char *stationId, const cha
     http.end();
     return true;
   }
+  else if (httpCode == 409)
+  {
+    // Website already inserted a 'paid' rental for this user; upgrade that row to 'active'
+    http.end();
+    String patchUrl = String(SUPABASE_URL) + "/rest/v1/rentals?user_id=eq." + String(userId) + "&status=eq.paid";
+    Serial.printf("[SUPABASE] 409 conflict (paid row exists). Upgrading via PATCH %s\n", patchUrl.c_str());
+    if (http.begin(secureClient, patchUrl))
+    {
+      http.addHeader("apikey", SUPABASE_ANON_KEY);
+      http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+      http.addHeader("Content-Type", "application/json");
+      http.addHeader("Prefer", "return=minimal");
+      String patchBody = String("{\"status\":\"active\",\"bank_id\":\"") + String(bankId) + "\"}";
+      int patchCode = http.sendRequest("PATCH", patchBody);
+      Serial.printf("[SUPABASE] Upgrade PATCH Response Code: %d\n", patchCode);
+      http.end();
+      return (patchCode >= 200 && patchCode < 300);
+    }
+    return false;
+  }
   else
   {
     String errorResponse = http.getString();
@@ -485,4 +542,244 @@ bool insertSupabaseRental(const char *rentalId, const char *stationId, const cha
     http.end();
     return false;
   }
+}
+
+// ============================================================================
+// 11. RFID RETURN MECHANISM (MFRC522 TAP -> LCD + SUPABASE)
+// ============================================================================
+void checkRfidReturn()
+{
+  static unsigned long lastTapMs = 0;
+
+  // Debounce consecutive reads so holding a tag on the reader doesn't re-trigger
+  if (millis() - lastTapMs < 3500)
+    return;
+
+  if (!rfid.PICC_IsNewCardPresent() || !rfid.PICC_ReadCardSerial())
+    return;
+
+  lastTapMs = millis();
+
+  // Format scanned UID as uppercase hex (e.g., "A1B2C3D4")
+  String uid = "";
+  for (byte i = 0; i < rfid.uid.size; i++)
+  {
+    if (rfid.uid.uidByte[i] < 0x10)
+      uid += "0";
+    uid += String(rfid.uid.uidByte[i], HEX);
+  }
+  uid.toUpperCase();
+
+  rfid.PICC_HaltA();
+  rfid.PCD_StopCrypto1();
+
+  handleReturnTap(uid);
+}
+
+void handleReturnTap(const String &rfidUid)
+{
+  Serial.println(F("--------------------------------------------------"));
+  Serial.printf("[RETURN FLOW] RFID Tag Tapped! UID: %s\n", rfidUid.c_str());
+
+  // 1. Immediately display return confirmation on the 16x2 I2C LCD
+  showLcdReturnState();
+
+  // 2. Match scanned RFID tag in Supabase, or fall back to latest active/rented bank
+  String rentalId = "";
+  String rentalStatus = "";
+  String bankId = findRentedBankByRfidOrLatest(rfidUid, rentalId, rentalStatus);
+
+  if (bankId.length() > 0)
+  {
+    updatePowerBankReturned(bankId.c_str());
+  }
+  else
+  {
+    Serial.println(F("[RETURN FLOW] No rented bank found in Supabase to mark returned."));
+  }
+
+  if (rentalId.length() > 0)
+  {
+    completeSupabaseRental(rentalId.c_str(), rentalStatus.c_str());
+  }
+  else
+  {
+    Serial.println(F("[RETURN FLOW] No active rental record found in Supabase to close."));
+  }
+
+  // Keep "Bank Returned | Thank You!" visible for 5 seconds after network calls finish
+  lcdShowingRentState = true;
+  lcdResetAtMs = millis() + 5000;
+  Serial.println(F("=================================================="));
+}
+
+String findRentedBankByRfidOrLatest(const String &rfidUid, String &outRentalId, String &outRentalStatus)
+{
+  outRentalId = "";
+  outRentalStatus = "";
+  if (WiFi.status() != WL_CONNECTED)
+  {
+    Serial.println(F("[SUPABASE ERROR] Cannot look up return: Wi-Fi not connected"));
+    return "";
+  }
+
+  WiFiClientSecure secureClient;
+  secureClient.setInsecure();
+  HTTPClient http;
+  String foundBankId = "";
+
+  // Step A: Try exact RFID tag match in banks
+  String bankUrl = String(SUPABASE_URL) + "/rest/v1/banks?rfid_tag=eq." + rfidUid + "&select=id,is_rented&limit=1";
+  if (http.begin(secureClient, bankUrl))
+  {
+    http.addHeader("apikey", SUPABASE_ANON_KEY);
+    http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+    if (http.GET() == 200)
+    {
+      JsonDocument doc;
+      if (!deserializeJson(doc, http.getString()) && doc.is<JsonArray>() && doc.size() > 0)
+      {
+        foundBankId = String(doc[0]["id"] | "");
+        Serial.printf("[RETURN FLOW] Matched bank by RFID UID: %s\n", foundBankId.c_str());
+      }
+    }
+    http.end();
+  }
+
+  // Step B: Find active/paid/overdue rental for that bank (or latest open rental as fallback)
+  String rentalUrl = String(SUPABASE_URL) + "/rest/v1/rentals?status=in.(active,overdue,paid)&select=id,bank_id,status&order=created_at.desc&limit=1";
+  if (foundBankId.length() > 0)
+  {
+    rentalUrl = String(SUPABASE_URL) + "/rest/v1/rentals?bank_id=eq." + foundBankId + "&status=in.(active,overdue,paid)&select=id,bank_id,status&order=created_at.desc&limit=1";
+  }
+
+  if (http.begin(secureClient, rentalUrl))
+  {
+    http.addHeader("apikey", SUPABASE_ANON_KEY);
+    http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+    if (http.GET() == 200)
+    {
+      JsonDocument doc;
+      if (!deserializeJson(doc, http.getString()) && doc.is<JsonArray>() && doc.size() > 0)
+      {
+        outRentalId = String(doc[0]["id"] | "");
+        outRentalStatus = String(doc[0]["status"] | "");
+        if (foundBankId.length() == 0)
+        {
+          foundBankId = String(doc[0]["bank_id"] | "");
+          Serial.printf("[RETURN FLOW] Fallback matched latest open rental %s (bank %s)\n", outRentalId.c_str(), foundBankId.c_str());
+        }
+      }
+    }
+    http.end();
+  }
+
+  // Step C: If still no bankId, fall back to any bank marked is_rented=true
+  if (foundBankId.length() == 0)
+  {
+    String rentedUrl = String(SUPABASE_URL) + "/rest/v1/banks?is_rented=eq.true&select=id&limit=1";
+    if (http.begin(secureClient, rentedUrl))
+    {
+      http.addHeader("apikey", SUPABASE_ANON_KEY);
+      http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+      if (http.GET() == 200)
+      {
+        JsonDocument doc;
+        if (!deserializeJson(doc, http.getString()) && doc.is<JsonArray>() && doc.size() > 0)
+        {
+          foundBankId = String(doc[0]["id"] | "");
+          Serial.printf("[RETURN FLOW] Fallback matched rented bank: %s\n", foundBankId.c_str());
+        }
+      }
+      http.end();
+    }
+  }
+
+  return foundBankId;
+}
+
+bool updatePowerBankReturned(const char *bankId)
+{
+  if (WiFi.status() != WL_CONNECTED)
+    return false;
+
+  WiFiClientSecure secureClient;
+  secureClient.setInsecure();
+  HTTPClient http;
+  String url = String(SUPABASE_URL) + "/rest/v1/banks?id=eq." + String(bankId);
+
+  Serial.printf("[SUPABASE] PATCH %s\n", url.c_str());
+  if (!http.begin(secureClient, url))
+    return false;
+
+  http.addHeader("apikey", SUPABASE_ANON_KEY);
+  http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("Prefer", "return=minimal");
+
+  int httpCode = http.sendRequest("PATCH", "{\"is_rented\":false}");
+  Serial.printf("[SUPABASE] Banks Return PATCH Response Code: %d\n", httpCode);
+  http.end();
+  return (httpCode >= 200 && httpCode < 300);
+}
+
+bool completeSupabaseRental(const char *rentalId, const char *currentStatus)
+{
+  if (WiFi.status() != WL_CONNECTED)
+    return false;
+
+  WiFiClientSecure secureClient;
+  secureClient.setInsecure();
+  HTTPClient http;
+  String url = String(SUPABASE_URL) + "/rest/v1/rentals?id=eq." + String(rentalId);
+
+  // Database trigger requires paid -> active -> completed
+  if (strcmp(currentStatus, "paid") == 0)
+  {
+    if (http.begin(secureClient, url))
+    {
+      http.addHeader("apikey", SUPABASE_ANON_KEY);
+      http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+      http.addHeader("Content-Type", "application/json");
+      http.addHeader("Prefer", "return=minimal");
+      http.sendRequest("PATCH", "{\"status\":\"active\"}");
+      http.end();
+    }
+  }
+
+  // Build JSON payload; include returned_at if NTP time is synced
+  JsonDocument bodyDoc;
+  bodyDoc["status"] = "completed";
+  bodyDoc["return_station_id"] = DEFAULT_STATION_ID;
+
+  time_t now = time(nullptr);
+  if (now > 1700000000)
+  {
+    struct tm timeinfo;
+    gmtime_r(&now, &timeinfo);
+    char isoBuf[32];
+    strftime(isoBuf, sizeof(isoBuf), "%Y-%m-%dT%H:%M:%SZ", &timeinfo);
+    bodyDoc["returned_at"] = isoBuf;
+  }
+
+  String payload;
+  serializeJson(bodyDoc, payload);
+
+  Serial.printf("[SUPABASE] PATCH %s -> %s\n", url.c_str(), payload.c_str());
+  if (!http.begin(secureClient, url))
+    return false;
+
+  http.addHeader("apikey", SUPABASE_ANON_KEY);
+  http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("Prefer", "return=minimal");
+
+  int httpCode = http.sendRequest("PATCH", payload);
+  Serial.printf("[SUPABASE] Rentals Return PATCH Response Code: %d\n", httpCode);
+  if (httpCode < 200 || httpCode >= 300)
+  {
+    Serial.printf("[SUPABASE ERROR] Rental return PATCH failed: %s\n", http.getString().c_str());
+  }
+  http.end();
+  return (httpCode >= 200 && httpCode < 300);
 }
