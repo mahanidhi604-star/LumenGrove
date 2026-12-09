@@ -39,7 +39,7 @@
 #define TEMP_PROBE_PIN 15 // DS18B20 1-Wire DQ pin (GPIO 15, requires 4.7k pull-up to 3.3V)
 
 #define SOLENOID_LOCK_PIN 5     // Solenoid + Relay IN pin (GPIO 5)
-#define RELAY_ACTIVE_LOW true   // true = LOW pulls lock inside (standard relay); set false if active-HIGH
+#define RELAY_ACTIVE_LOW false  // false = HIGH pulls lock inside (unlocks), LOW pushes lock out (locks)
 #define UNLOCK_PULSE_MS 7000    // Lock stays inside (unlocked) for 7 seconds, then comes back out
 
 // ============================================================================
