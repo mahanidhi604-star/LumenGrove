@@ -8,6 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><path d='M24 3c11 6 16 15 16 26a16 16 0 0 1-32 0C8 18 13 9 24 3z' fill='%238fbf6a'/><path d='M27 13 17 28h6l-2 9 11-16h-7z' fill='%23f08a24'/></svg>">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;400;600&family=Barlow+Condensed:wght@600;800&family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
 <link rel="stylesheet" href="vendor/uPlot.min.css">
+<link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -24,6 +25,7 @@
 <script src="vendor/qrcode.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
 <script src="vendor/uPlot.iife.min.js"></script>
+<script src="vendor/leaflet.js"></script>
 <script>
   if (typeof mqtt !== 'undefined' && typeof window !== 'undefined' && !window.mqtt) {
     window.mqtt = mqtt;
@@ -32,6 +34,7 @@
 <script src="js/config.js"></script>
 <script src="js/sensor-config.js"></script>
 <script src="js/sensor-core.js"></script>
+<script src="js/geofence-core.js"></script>
 <script src="js/api.js"></script>
 <script src="js/state.js"></script>
 <script src="js/data.js"></script>
@@ -41,6 +44,7 @@
 <script src="js/three-scenes.js"></script>
 <script src="js/rentals.js"></script>
 <script src="js/admin.js"></script>
+<script src="js/geofence-ui.js"></script>
 <script src="js/sensor-dashboard.js"></script>
 <script src="js/arch-diagram.js"></script>
 <script src="js/ui.js"></script>

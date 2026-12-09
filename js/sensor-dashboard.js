@@ -613,7 +613,7 @@
     }
 
     const isSuper = S.u.role === 'super_admin' && !isTechMode;
-    const validTabs = ['live', 'overview', 'operations', 'complaints'];
+    const validTabs = ['live', 'overview', 'geofence', 'operations', 'complaints'];
     const activeTab = validTabs.includes(window.S.adminTab) ? window.S.adminTab : 'live';
     window.S.adminTab = activeTab;
 
@@ -828,6 +828,7 @@
           <nav class="sd-tabs" aria-label="Sensor Dashboard Tabs">
             <button type="button" class="sd-tab ${activeTab === 'live' ? 'active' : ''}" onclick="switchAdminTab('live')">${t('sd_tab_live')}</button>
             <button type="button" class="sd-tab ${activeTab === 'overview' ? 'active' : ''}" onclick="switchAdminTab('overview')">${t('sd_tab_overview')}</button>
+            <button type="button" class="sd-tab ${activeTab === 'geofence' ? 'active' : ''}" onclick="switchAdminTab('geofence')">${t('sd_tab_geofence') || 'Geofence'}</button>
             <button type="button" class="sd-tab ${activeTab === 'operations' ? 'active' : ''}" onclick="switchAdminTab('operations')">${t('sd_tab_operations')}</button>
             <button type="button" class="sd-tab ${activeTab === 'complaints' ? 'active' : ''}" onclick="switchAdminTab('complaints')">${t('sd_tab_complaints')} (${openComplaintsCount})</button>
           </nav>
@@ -852,7 +853,7 @@
           </div>
         </header>
         <main class="sd-body">
-          ${activeTab === 'live' ? liveTabHtml : activeTab === 'overview' ? overviewTabHtml : activeTab === 'operations' ? operationsTabHtml : complaintsTabHtml}
+          ${activeTab === 'live' ? liveTabHtml : activeTab === 'overview' ? overviewTabHtml : activeTab === 'geofence' ? (typeof renderGeofenceTab === 'function' ? renderGeofenceTab() : '') : activeTab === 'operations' ? operationsTabHtml : complaintsTabHtml}
         </main>
       </div>
     `;

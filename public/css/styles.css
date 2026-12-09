@@ -4808,6 +4808,161 @@ body.pay-sim-mode {
   font: inherit;
 }
 
+/* ==========================================================================
+   GEOFENCE TRACKER TAB (Leaflet Map + Bank List + Alerts + History)
+   ========================================================================== */
+.gf-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+}
+
+.gf-toolbar-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gf-layout {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.gf-sidebar {
+  padding: 14px;
+}
+
+.gf-sidebar h3 {
+  margin: 0 0 10px;
+}
+
+.gf-bank-row {
+  background: var(--bg);
+  border: 1px solid var(--ln);
+  border-radius: 6px;
+  padding: 10px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: transform 0.25s ease, border-color 0.2s ease;
+}
+
+.gf-bank-row.active,
+.gf-bank-row:focus-visible {
+  border-color: var(--ac);
+  box-shadow: 3px 3px 0 var(--ac);
+}
+
+.gf-row-top,
+.gf-row-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.gf-row-meta {
+  margin-top: 6px;
+  font-size: 0.82rem;
+  color: var(--mut);
+}
+
+.gf-roll-num {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 1rem;
+  color: var(--fg);
+}
+
+.gf-mismatch {
+  color: var(--warn);
+  font-weight: 700;
+  font-size: 0.76rem;
+}
+
+.gf-map-card {
+  padding: 8px;
+  min-height: 360px;
+}
+
+.gf-leaflet-map {
+  width: 100%;
+  height: 380px;
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+[data-t=olive] .gf-leaflet-map .leaflet-tile-pane {
+  filter: invert(90%) hue-rotate(155deg) brightness(0.92) contrast(0.9) saturate(0.65);
+}
+
+[data-t=amber] .gf-leaflet-map .leaflet-tile-pane {
+  filter: sepia(35%) saturate(0.9) contrast(1.05);
+}
+
+.gf-bottom-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.gf-alert-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--crit);
+  border-radius: 6px;
+  margin-bottom: 8px;
+  background: var(--bg);
+}
+
+.gf-alert-row.ack {
+  border-color: var(--ln);
+  opacity: 0.78;
+}
+
+.gf-alert-row small {
+  display: block;
+  color: var(--mut);
+}
+
+.gf-alert-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.gf-ack-tag {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--ok);
+  padding: 2px 6px;
+  border: 1px solid var(--ok);
+  border-radius: 4px;
+}
+
+.gf-history-wrap {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.gf-empty {
+  color: var(--mut);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 820px) {
+  .gf-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 720px) {
   .sd-live-layout {
     grid-template-columns: 1fr;

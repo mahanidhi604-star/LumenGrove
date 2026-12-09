@@ -118,7 +118,16 @@ function waitServer(url, retries = 25) {
     assert.match(csvText, /^ts_unix,iso_time,station_id,channel,value,unit,status/);
     await page.screenshot({ path: path.join(ARTIFACT_DIR, 'sd_operations.png') });
 
-    // 4. Complaints tab
+    // 4. Geofence tab
+    await page.click('.sd-tab:has-text("Geofence")');
+    await page.waitForSelector('#gf-leaflet-map', { timeout: 4000 });
+    await page.waitForSelector('.gf-bank-row', { timeout: 4000 });
+    assert.ok(await page.isVisible('#gf-centre-btn'), 'Centre map button visible on Geofence tab');
+    assert.ok(await page.isVisible('#gf-history-body tr'), 'Selected bank history table populated');
+    await page.click('#gf-centre-btn');
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'gf_tab_olive.png') });
+
+    // 5. Complaints tab
     await page.click('.sd-tab:has-text("Complaints")');
     await page.waitForSelector('#datav-complaints-list', { timeout: 3000 });
 
