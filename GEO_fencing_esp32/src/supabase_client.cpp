@@ -110,7 +110,6 @@ static bool post_record(const TelemetryRecord& rec) {
     doc["bank_id"] = BANK_ID;
     doc["in_zone"] = rec.in_zone;
     doc["has_fix"] = rec.has_fix;
-    doc["satellites"] = rec.satellites;
 
     if (rec.has_fix) {
         doc["lat"] = rec.lat;

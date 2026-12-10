@@ -296,7 +296,7 @@
     try {
       const { data, error } = await window.supabaseClient
         .from('geofence_readings')
-        .select('bank_id, lat, lon, in_zone, has_fix, satellites, fix_time, created_at')
+        .select('bank_id, lat, lon, in_zone, has_fix, fix_time, created_at')
         .order('created_at', { ascending: false })
         .limit(100);
       if (error) {
