@@ -17,6 +17,7 @@ struct TelemetryRecord {
 void supabase_init();
 void supabase_enqueue(const TelemetryRecord& rec);
 void supabase_process(uint32_t now_ms);
+bool supabase_fetch_zone(double* lat, double* lon, double* radius_m);
 size_t supabase_queue_count();
 int supabase_last_http_code();
 

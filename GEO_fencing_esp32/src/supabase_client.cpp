@@ -160,3 +160,70 @@ size_t supabase_queue_count() {
 int supabase_last_http_code() {
     return s_last_http_code;
 }
+
+bool supabase_fetch_zone(double* lat, double* lon, double* radius_m) {
+    if (!wifi_is_connected() || !lat || !lon) {
+        return false;
+    }
+
+    WiFiClientSecure client;
+#if SUPABASE_INSECURE_DEBUG
+    client.setInsecure();
+#else
+    client.setCACert(SUPABASE_ROOT_CA);
+#endif
+
+    HTTPClient http;
+    char url[192];
+    snprintf(url, sizeof(url),
+             "https://%s/rest/v1/%s?id=eq.default&select=lat,lon,radius_m",
+             SUPABASE_HOST, SUPABASE_ZONE_TABLE);
+
+    http.setConnectTimeout(HTTP_TIMEOUT_MS);
+    http.setTimeout(HTTP_TIMEOUT_MS);
+
+    if (!http.begin(client, url)) {
+        return false;
+    }
+
+    http.addHeader("apikey", SUPABASE_ANON_KEY);
+    http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+
+    const int code = http.GET();
+    if (code < 200 || code >= 300) {
+        http.end();
+        return false;
+    }
+
+    String payload = http.getString();
+    http.end();
+
+    JsonDocument doc;
+    if (deserializeJson(doc, payload) != DeserializationError::Ok) {
+        return false;
+    }
+    if (!doc.is<JsonArray>() || doc.size() == 0) {
+        return false;
+    }
+
+    JsonObject row = doc[0];
+    if (row["lat"].isNull() || row["lon"].isNull()) {
+        return false;
+    }
+
+    const double new_lat = row["lat"].as<double>();
+    const double new_lon = row["lon"].as<double>();
+    if (!isfinite(new_lat) || !isfinite(new_lon)) {
+        return false;
+    }
+
+    *lat = new_lat;
+    *lon = new_lon;
+    if (radius_m && !row["radius_m"].isNull()) {
+        const double new_r = row["radius_m"].as<double>();
+        if (isfinite(new_r) && new_r > 0.0) {
+            *radius_m = new_r;
+        }
+    }
+    return true;
+}

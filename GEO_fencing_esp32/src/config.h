@@ -63,8 +63,10 @@ constexpr uint32_t SERIAL_LOG_MS       = 1000;    // 1 Hz diagnostic log
 // Note: Only the anon key (in secrets.h) goes on the device; RLS is insert-only.
 constexpr const char* SUPABASE_HOST       = "jbwwlyebmpamangwlgog.supabase.co";
 constexpr const char* SUPABASE_TABLE      = "geofence_readings";             // <<TABLE_NAME>>
+constexpr const char* SUPABASE_ZONE_TABLE = "geofence_zones";
 constexpr uint32_t    HTTP_TIMEOUT_MS     = 5000;
 constexpr uint32_t    REPORT_INTERVAL_MS  = 5000;   // Send every 5 s while fix is valid
+constexpr uint32_t    ZONE_SYNC_INTERVAL_MS = 2500; // Poll mobile-set zone center every 2.5 s
 constexpr size_t      REPORT_QUEUE_SIZE   = 20;     // Ring buffer capacity for offline retries
 
 // --- Wi-Fi & Watchdog -------------------------------------------------------

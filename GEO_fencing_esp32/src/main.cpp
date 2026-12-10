@@ -18,6 +18,7 @@ static GeofenceConfig s_fence_cfg = {
 
 static GeofenceState s_fence_state;
 static uint32_t s_last_report_ms = 0;
+static uint32_t s_last_zone_sync_ms = 0;
 static uint32_t s_last_log_ms = 0;
 
 static void init_watchdog() {
@@ -83,6 +84,22 @@ void loop() {
     }
 
     supabase_process(now_ms);
+    esp_task_wdt_reset();
+
+    if (wifi_is_connected() && (uint32_t)(now_ms - s_last_zone_sync_ms) >= ZONE_SYNC_INTERVAL_MS) {
+        s_last_zone_sync_ms = now_ms;
+        double z_lat = s_fence_cfg.center_lat;
+        double z_lon = s_fence_cfg.center_lon;
+        double z_rad = s_fence_cfg.enter_radius_m;
+        if (supabase_fetch_zone(&z_lat, &z_lon, &z_rad)) {
+            s_fence_cfg.center_lat = z_lat;
+            s_fence_cfg.center_lon = z_lon;
+            if (z_rad > 0.0) {
+                s_fence_cfg.enter_radius_m = z_rad;
+                s_fence_cfg.exit_radius_m = z_rad * 1.2;
+            }
+        }
+    }
 
     if ((uint32_t)(now_ms - s_last_log_ms) >= SERIAL_LOG_MS) {
         s_last_log_ms = now_ms;
