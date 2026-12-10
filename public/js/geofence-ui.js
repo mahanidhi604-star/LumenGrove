@@ -15,6 +15,7 @@
 
   const gfState = {
     sourceMode: 'simulator', // 'live' | 'simulator'
+    sourceExplicit: false,
     connState: 'Simulated',  // 'Simulated' | 'Connected' | 'Reconnecting' | 'RLS Denied' | 'Connection Lost'
     loading: true,
     errorMsg: '',
@@ -22,12 +23,32 @@
     soundOn: false,
     map: null,
     zoneCircle: null,
+    laptopMarker: null,
+    zoneLat: G.KIOSK_LAT,
+    zoneLon: G.KIOSK_LON,
+    zoneRadiusM: G.ZONE_RADIUS_M,
+    zoneAccuracyM: null,
+    zoneSource: 'fallback', // 'mobile' | 'device' | 'fallback'
+    zoneUpdatedAt: null,
+    geoStatus: 'pending', // 'pending' | 'ready' | 'denied' | 'unsupported'
+    geoRequested: false,
     markers: {},
     trails: {},
     animFrames: {},
     realtimeChan: null,
+    zoneChan: null,
+    livePollTimer: null,
     simTimer: null,
-    ageTimer: null
+    ageTimer: null,
+    qrOpen: false,
+    pairingToken: 'lg-beacon-2026',
+    beaconWatchId: null,
+    beaconLastSentMs: 0,
+    beaconLat: null,
+    beaconLon: null,
+    beaconAcc: null,
+    beaconStatus: 'Tap below to send your phone GPS to the #admin geofence map.',
+    beaconError: ''
   };
 
   function hasLiveAuth() {
@@ -102,6 +123,97 @@
     gfState.animFrames[bankId] = requestAnimationFrame(step);
   }
 
+  function zoneSourceLabel() {
+    if (gfState.zoneSource === 'mobile') return 'Mobile GPS';
+    if (gfState.zoneSource === 'device') return 'This Device';
+    return 'Fallback';
+  }
+
+  function updateZoneOverlayOnMap(recenter) {
+    const coordsEl = document.getElementById('gf-zone-coords');
+    const r = gfState.zoneRadiusM || G.ZONE_RADIUS_M;
+    const srcTxt = zoneSourceLabel();
+    if (coordsEl) {
+      const accTxt = gfState.zoneAccuracyM != null ? ` (±${gfState.zoneAccuracyM} m)` : '';
+      coordsEl.textContent = `Zone (${srcTxt}): ${gfState.zoneLat.toFixed(6)}, ${gfState.zoneLon.toFixed(6)}${accTxt} · R=${r} m`;
+    }
+    if (!gfState.map) return;
+
+    const center = [gfState.zoneLat, gfState.zoneLon];
+    const zonePopup = `<b>${srcTxt} Zone (${r} m)</b><br>${gfState.zoneLat.toFixed(6)}, ${gfState.zoneLon.toFixed(6)}`;
+
+    if (gfState.zoneCircle) {
+      gfState.zoneCircle.setLatLng(center);
+      gfState.zoneCircle.setRadius(r);
+      gfState.zoneCircle.setPopupContent(zonePopup);
+    }
+    if (gfState.laptopMarker) {
+      gfState.laptopMarker.setLatLng(center);
+      gfState.laptopMarker.setPopupContent(zonePopup);
+    }
+    if (recenter) {
+      gfState.map.setView(center, 19, { animate: !prefersReducedMotion() });
+    }
+  }
+
+  function applyRemoteZone(row, recenter) {
+    if (!row || typeof row.lat !== 'number' || typeof row.lon !== 'number') return;
+    if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) return;
+    const changed = Math.abs(gfState.zoneLat - row.lat) > 1e-7 ||
+      Math.abs(gfState.zoneLon - row.lon) > 1e-7 ||
+      gfState.zoneSource !== (row.source || 'mobile');
+    gfState.zoneLat = row.lat;
+    gfState.zoneLon = row.lon;
+    if (typeof row.radius_m === 'number' && Number.isFinite(row.radius_m) && row.radius_m > 0) {
+      gfState.zoneRadiusM = row.radius_m;
+      store.zoneRadiusM = row.radius_m;
+    }
+    gfState.zoneAccuracyM = typeof row.accuracy_m === 'number' ? Math.round(row.accuracy_m) : null;
+    gfState.zoneSource = row.source || 'mobile';
+    gfState.zoneUpdatedAt = row.updated_at || null;
+    gfState.geoStatus = gfState.zoneSource === 'mobile' ? 'ready' : gfState.geoStatus;
+    store.setZoneCenter(gfState.zoneLat, gfState.zoneLon);
+    sim.setZoneCenter(gfState.zoneLat, gfState.zoneLon);
+    updateZoneOverlayOnMap(!!(recenter && changed));
+  }
+
+  function requestDeviceGeolocation(force) {
+    if (gfState.geoRequested && !force) return;
+    gfState.geoRequested = true;
+    if (!navigator.geolocation) {
+      gfState.geoStatus = 'unsupported';
+      updateZoneOverlayOnMap(false);
+      return;
+    }
+    gfState.geoStatus = 'pending';
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        gfState.zoneLat = pos.coords.latitude;
+        gfState.zoneLon = pos.coords.longitude;
+        gfState.zoneAccuracyM = Number.isFinite(pos.coords.accuracy) ? Math.round(pos.coords.accuracy) : null;
+        gfState.zoneSource = 'device';
+        gfState.geoStatus = 'ready';
+        store.setZoneCenter(gfState.zoneLat, gfState.zoneLon);
+        sim.setZoneCenter(gfState.zoneLat, gfState.zoneLon);
+        updateZoneOverlayOnMap(true);
+        if (window.S && window.S.adminTab === 'geofence') {
+          renderGeofenceLiveRegions();
+        }
+      },
+      (err) => {
+        gfState.geoStatus = 'denied';
+        if (!gfState.errorMsg) {
+          gfState.errorMsg = `Device location unavailable (${err.message}); using ${zoneSourceLabel()} zone center.`;
+        }
+        updateZoneOverlayOnMap(false);
+        if (window.S && window.S.adminTab === 'geofence') {
+          renderGeofenceLiveRegions();
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  }
+
   function initOrUpdateMap() {
     const mapEl = document.getElementById('gf-leaflet-map');
     if (!mapEl || typeof window.L === 'undefined') return;
@@ -111,20 +223,33 @@
         try { gfState.map.remove(); } catch (e) {}
         gfState.markers = {};
         gfState.trails = {};
+        gfState.zoneCircle = null;
+        gfState.laptopMarker = null;
       }
-      gfState.map = window.L.map(mapEl, { zoomControl: true }).setView([G.KIOSK_LAT, G.KIOSK_LON], 17);
+      gfState.map = window.L.map(mapEl, { zoomControl: true, maxZoom: 22 }).setView([gfState.zoneLat, gfState.zoneLon], 19);
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 20,
+        maxNativeZoom: 19,
+        maxZoom: 22,
         attribution: '&copy; OpenStreetMap'
       }).addTo(gfState.map);
 
-      gfState.zoneCircle = window.L.circle([G.KIOSK_LAT, G.KIOSK_LON], {
-        radius: Math.max(G.ZONE_RADIUS_M, 8), // Minimum visual ring at campus zoom; popup shows exact configured radius
+      gfState.zoneCircle = window.L.circle([gfState.zoneLat, gfState.zoneLon], {
+        radius: G.ZONE_RADIUS_M,
         color: getCssColor('--ac', '#f08a24'),
         fillColor: getCssColor('--ac2', '#c9d86a'),
-        fillOpacity: 0.2,
+        fillOpacity: 0.25,
         weight: 2
-      }).addTo(gfState.map).bindPopup(`Kiosk Zone (${G.ZONE_RADIUS_M} m)`);
+      }).addTo(gfState.map).bindPopup(`<b>Laptop Zone (${G.ZONE_RADIUS_M} m)</b>`);
+
+      gfState.laptopMarker = window.L.circleMarker([gfState.zoneLat, gfState.zoneLon], {
+        radius: 5,
+        color: getCssColor('--ac', '#f08a24'),
+        fillColor: getCssColor('--fg', '#fff'),
+        fillOpacity: 1,
+        weight: 2
+      }).addTo(gfState.map).bindPopup(`<b>Laptop Zone (${G.ZONE_RADIUS_M} m)</b>`);
+
+      updateZoneOverlayOnMap(false);
     }
 
     const banks = store.getBankList(Date.now());
@@ -132,19 +257,6 @@
       if (typeof b.lat !== 'number' || typeof b.lon !== 'number') return;
       const meta = statusInfo(b.status);
       const color = getCssColor(meta.colorVar, '#4ade80');
-      const trailPts = store.getBankTrail(b.bank_id);
-
-      if (!gfState.trails[b.bank_id]) {
-        gfState.trails[b.bank_id] = window.L.polyline(trailPts, {
-          color,
-          weight: 2.5,
-          opacity: 0.45,
-          dashArray: '4 4'
-        }).addTo(gfState.map);
-      } else {
-        gfState.trails[b.bank_id].setLatLngs(trailPts);
-        gfState.trails[b.bank_id].setStyle({ color });
-      }
 
       const popupHtml = `<b>${b.bank_id}</b><br>${meta.shape} ${b.status}${b.distanceM != null ? ` (${b.distanceM} m)` : ''}`;
       if (!gfState.markers[b.bank_id]) {
@@ -185,6 +297,19 @@
     }
   }
 
+  function clearMapBanks() {
+    store.clear();
+    gfState.selectedBankId = null;
+    if (gfState.map) {
+      Object.values(gfState.markers).forEach(m => { try { gfState.map.removeLayer(m); } catch (e) {} });
+      Object.values(gfState.trails).forEach(t => { try { gfState.map.removeLayer(t); } catch (e) {} });
+    }
+    Object.values(gfState.animFrames).forEach(id => cancelAnimationFrame(id));
+    gfState.markers = {};
+    gfState.trails = {};
+    gfState.animFrames = {};
+  }
+
   function startSimulatorLoop() {
     if (gfState.simTimer) return;
     // Seed initial ticks immediately so demo starts smoothly
@@ -198,6 +323,39 @@
     }, 4000);
   }
 
+  async function fetchZoneFromSupabase() {
+    if (!window.supabaseClient) return;
+    try {
+      const { data, error } = await window.supabaseClient
+        .from('geofence_zones')
+        .select('lat, lon, radius_m, accuracy_m, source, updated_at')
+        .eq('id', 'default')
+        .maybeSingle();
+      if (!error && data) {
+        applyRemoteZone(data, true);
+      }
+    } catch (e) {}
+  }
+
+  async function fetchGeofenceReadings(limitCount) {
+    let res = await window.supabaseClient
+      .from('geofence_readings')
+      .select('bank_id, lat, lon, in_zone, has_fix, fix_time, created_at')
+      .order('created_at', { ascending: false })
+      .limit(limitCount);
+    if (res.error && (res.error.status === 401 || /jwt/i.test(res.error.message || ''))) {
+      try {
+        await window.supabaseClient.auth.refreshSession();
+        res = await window.supabaseClient
+          .from('geofence_readings')
+          .select('bank_id, lat, lon, in_zone, has_fix, fix_time, created_at')
+          .order('created_at', { ascending: false })
+          .limit(limitCount);
+      } catch (e) {}
+    }
+    return res;
+  }
+
   async function startLiveSource() {
     if (!hasLiveAuth()) {
       gfState.sourceMode = 'simulator';
@@ -209,18 +367,16 @@
     gfState.errorMsg = '';
     gfState.connState = 'Reconnecting';
     try {
-      const { data, error } = await window.supabaseClient
-        .from('geofence_readings')
-        .select('bank_id, lat, lon, in_zone, has_fix, satellites, fix_time, created_at')
-        .order('created_at', { ascending: false })
-        .limit(100);
+      await fetchZoneFromSupabase();
+      const { data, error } = await fetchGeofenceReadings(100);
       if (error) {
         gfState.loading = false;
         gfState.connState = error.code === '42501' || error.status === 401 || error.status === 403 ? 'RLS Denied' : 'Connection Lost';
-        gfState.errorMsg = `Supabase error: ${error.message}`;
+        gfState.errorMsg = `Supabase error (${error.code || error.status || 'err'}): ${error.message}`;
         renderGeofenceLiveRegions();
         return;
       }
+      gfState.connState = 'Connected';
       if (Array.isArray(data) && data.length) {
         ingestAndNotify(data.slice().reverse());
       } else {
@@ -230,6 +386,38 @@
       if (gfState.realtimeChan) {
         try { window.supabaseClient.removeChannel(gfState.realtimeChan); } catch (e) {}
       }
+      if (gfState.zoneChan) {
+        try { window.supabaseClient.removeChannel(gfState.zoneChan); } catch (e) {}
+      }
+      if (gfState.livePollTimer) {
+        clearInterval(gfState.livePollTimer);
+        gfState.livePollTimer = null;
+      }
+      gfState.livePollTimer = setInterval(async () => {
+        if (gfState.sourceMode !== 'live' || !hasLiveAuth()) return;
+        try {
+          await fetchZoneFromSupabase();
+          const { data: pollData, error: pollErr } = await fetchGeofenceReadings(20);
+          if (!pollErr) {
+            if (gfState.connState !== 'Connected') {
+              gfState.connState = 'Connected';
+              gfState.errorMsg = '';
+            }
+            if (Array.isArray(pollData) && pollData.length) {
+              ingestAndNotify(pollData.slice().reverse());
+            }
+          }
+        } catch (e) {}
+      }, 2000);
+      gfState.zoneChan = window.supabaseClient
+        .channel('geofence_zones_live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'geofence_zones', filter: 'id=eq.default' }, payload => {
+          if (payload && payload.new) {
+            applyRemoteZone(payload.new, true);
+            if (window.S && window.S.adminTab === 'geofence') renderGeofenceLiveRegions();
+          }
+        })
+        .subscribe();
       gfState.realtimeChan = window.supabaseClient
         .channel('geofence_readings_live')
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'geofence_readings' }, payload => {
@@ -308,8 +496,13 @@
 
     if (histEl && gfState.selectedBankId) {
       const hist = store.getBankHistory(gfState.selectedBankId);
+      const deriveOpts = {
+        kioskLat: gfState.zoneLat,
+        kioskLon: gfState.zoneLon,
+        zoneRadiusM: gfState.zoneRadiusM || G.ZONE_RADIUS_M
+      };
       histEl.innerHTML = hist.map(r => {
-        const d = G.deriveBankStatus(r, nowMs);
+        const d = G.deriveBankStatus(r, nowMs, deriveOpts);
         return `<tr>
           <td>${new Date(r.created_at || r.fix_time).toLocaleTimeString()}</td>
           <td>${d.status}${d.mismatch ? ' ⚠' : ''}</td>
@@ -330,10 +523,72 @@
   window.gfCentreOnBank = () => {
     const b = store.getBankList(Date.now()).find(x => x.bank_id === gfState.selectedBankId);
     if (b && typeof b.lat === 'number' && typeof b.lon === 'number' && gfState.map) {
-      gfState.map.setView([b.lat, b.lon], 18, { animate: !prefersReducedMotion() });
+      gfState.map.setView([b.lat, b.lon], 20, { animate: !prefersReducedMotion() });
     } else if (gfState.map) {
-      gfState.map.setView([G.KIOSK_LAT, G.KIOSK_LON], 17);
+      gfState.map.setView([gfState.zoneLat, gfState.zoneLon], 19);
     }
+  };
+
+  window.gfLocateDevice = () => {
+    gfState.errorMsg = '';
+    requestDeviceGeolocation(true);
+  };
+  window.gfLocateLaptop = window.gfLocateDevice;
+
+  function buildBeaconUrl() {
+    const base = `${location.origin}${location.pathname}`;
+    return `${base}#gf-beacon?t=${encodeURIComponent(gfState.pairingToken || 'lg-beacon-2026')}`;
+  }
+
+  function renderQrIntoModal() {
+    const box = document.getElementById('gf-phone-qr-box');
+    const urlEl = document.getElementById('gf-phone-qr-url');
+    const url = buildBeaconUrl();
+    if (urlEl) urlEl.value = url;
+    if (!box) return;
+    box.innerHTML = '';
+    if (typeof window.QRCode === 'function') {
+      try {
+        new window.QRCode(box, {
+          text: url,
+          width: 200,
+          height: 200,
+          colorDark: '#0f172a',
+          colorLight: '#ffffff'
+        });
+      } catch (e) {
+        box.textContent = url;
+      }
+    } else {
+      box.textContent = url;
+    }
+  }
+
+  window.gfOpenPhoneQr = async () => {
+    gfState.qrOpen = true;
+    if (window.supabaseClient && hasLiveAuth()) {
+      try {
+        const { data } = await window.supabaseClient.rpc('get_geofence_pairing_token');
+        if (typeof data === 'string' && data.trim()) {
+          gfState.pairingToken = data.trim();
+        }
+      } catch (e) {}
+    }
+    if (typeof window.rerAdmin === 'function') window.rerAdmin();
+    setTimeout(renderQrIntoModal, 30);
+  };
+
+  window.gfClosePhoneQr = () => {
+    gfState.qrOpen = false;
+    if (typeof window.rerAdmin === 'function') window.rerAdmin();
+  };
+
+  window.gfCopyBeaconUrl = async () => {
+    const url = buildBeaconUrl();
+    try {
+      await navigator.clipboard.writeText(url);
+      if (typeof window.toast === 'function') window.toast('Phone GPS link copied');
+    } catch (e) {}
   };
 
   window.gfSetSource = (mode) => {
@@ -341,10 +596,26 @@
       if (typeof window.toast === 'function') window.toast('Live mode requires signed-in Supabase admin');
       return;
     }
+    gfState.sourceExplicit = true;
+    if (gfState.sourceMode !== mode) {
+      clearMapBanks();
+    }
     gfState.sourceMode = mode;
     if (mode === 'live') {
       startLiveSource();
     } else {
+      if (gfState.livePollTimer) {
+        clearInterval(gfState.livePollTimer);
+        gfState.livePollTimer = null;
+      }
+      if (gfState.realtimeChan) {
+        try { window.supabaseClient.removeChannel(gfState.realtimeChan); } catch (e) {}
+        gfState.realtimeChan = null;
+      }
+      if (gfState.zoneChan) {
+        try { window.supabaseClient.removeChannel(gfState.zoneChan); } catch (e) {}
+        gfState.zoneChan = null;
+      }
       gfState.connState = 'Simulated';
       gfState.errorMsg = '';
       startSimulatorLoop();
@@ -383,7 +654,13 @@
   };
 
   window.renderGeofenceTab = () => {
-    if (!gfState.simTimer && gfState.sourceMode === 'simulator') {
+    if (!gfState.sourceExplicit && hasLiveAuth() && gfState.sourceMode !== 'live') {
+      gfState.sourceMode = 'live';
+      clearMapBanks();
+      startLiveSource();
+    } else if (gfState.sourceMode === 'live' && !gfState.livePollTimer && !gfState.realtimeChan) {
+      startLiveSource();
+    } else if (!gfState.simTimer && gfState.sourceMode === 'simulator') {
       startSimulatorLoop();
     }
     if (!gfState.ageTimer) {
@@ -404,9 +681,25 @@
           </div>
           <button type="button" class="btn btn-sm g" onclick="gfToggleSound()">${gfState.soundOn ? 'Sound: On' : 'Sound: Off'}</button>
           <button type="button" class="btn btn-sm g" id="gf-centre-btn" onclick="gfCentreOnBank()">${t('gf_centre') || 'Centre map on bank'}</button>
+          <button type="button" class="btn btn-sm" id="gf-phone-btn" onclick="gfOpenPhoneQr()">📱 Phone GPS</button>
+          <button type="button" class="btn btn-sm g" id="gf-locate-btn" onclick="gfLocateDevice()">Use This Device GPS</button>
         </div>
-        <small>Zone: ${G.KIOSK_LAT}, ${G.KIOSK_LON} · R=${G.ZONE_RADIUS_M} m</small>
+        <small id="gf-zone-coords">Zone (${zoneSourceLabel()}): ${gfState.zoneLat.toFixed(6)}, ${gfState.zoneLon.toFixed(6)}${gfState.zoneAccuracyM != null ? ` (±${gfState.zoneAccuracyM} m)` : ''} · R=${gfState.zoneRadiusM || G.ZONE_RADIUS_M} m</small>
       </div>
+      ${gfState.qrOpen ? `
+        <div class="card" style="margin-bottom:12px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;justify-content:space-between">
+          <div>
+            <h3 style="margin:0 0 6px">📱 Set Zone Center from Mobile Phone</h3>
+            <p style="margin:0 0 8px;opacity:.85;font-size:.9rem">Scan this QR code with your phone (no login needed) and tap <b>Send Phone GPS</b>. The map and ESP32 will sync to your phone's GPS.</p>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <input id="gf-phone-qr-url" type="text" readonly value="${buildBeaconUrl()}" style="min-width:260px;max-width:420px;padding:6px 8px;font-size:.8rem" onclick="this.select()">
+              <button type="button" class="btn btn-sm g" onclick="gfCopyBeaconUrl()">Copy Link</button>
+              <button type="button" class="btn btn-sm g" onclick="gfClosePhoneQr()">Close</button>
+            </div>
+          </div>
+          <div id="gf-phone-qr-box" style="background:#fff;padding:10px;border-radius:8px"></div>
+        </div>
+      ` : ''}
       ${gfState.errorMsg ? `<div class="sd-notice-warn" role="alert">${gfState.errorMsg}</div>` : ''}
       <div class="gf-layout">
         <aside class="card gf-sidebar" aria-label="Tracked Power Banks">
@@ -427,6 +720,155 @@
           <div class="tw gf-history-wrap">
             <table><thead><tr><th>Time</th><th>Status</th><th>Dist</th><th>Position</th></tr></thead><tbody id="gf-history-body"></tbody></table>
           </div>
+        </div>
+      </div>
+    `;
+  };
+
+  function getBeaconTokenFromHash() {
+    const q = (location.hash.split('?')[1] || '');
+    const params = new URLSearchParams(q);
+    return params.get('t') || gfState.pairingToken || 'lg-beacon-2026';
+  }
+
+  function updateBeaconUi() {
+    const coordsEl = document.getElementById('gf-beacon-coords');
+    const statusEl = document.getElementById('gf-beacon-status');
+    const errEl = document.getElementById('gf-beacon-error');
+    const watchBtn = document.getElementById('gf-beacon-watch-btn');
+    if (coordsEl) {
+      if (gfState.beaconLat != null && gfState.beaconLon != null) {
+        const accTxt = gfState.beaconAcc != null ? ` (±${gfState.beaconAcc} m)` : '';
+        const warn = gfState.beaconAcc != null && gfState.beaconAcc > 25 ? ' · Low GPS accuracy, step outdoors if possible' : '';
+        coordsEl.textContent = `${gfState.beaconLat.toFixed(6)}, ${gfState.beaconLon.toFixed(6)}${accTxt}${warn}`;
+      } else {
+        coordsEl.textContent = 'Waiting for phone GPS fix…';
+      }
+    }
+    if (statusEl) statusEl.textContent = gfState.beaconStatus || '';
+    if (errEl) {
+      errEl.textContent = gfState.beaconError || '';
+      errEl.style.display = gfState.beaconError ? 'block' : 'none';
+    }
+    if (watchBtn) {
+      watchBtn.textContent = gfState.beaconWatchId != null ? '⏹ Stop Live Stream' : '📡 Auto-Stream Phone GPS';
+    }
+  }
+
+  async function pushPhoneLocation(pos) {
+    const lat = pos.coords.latitude;
+    const lon = pos.coords.longitude;
+    const acc = Number.isFinite(pos.coords.accuracy) ? Math.round(pos.coords.accuracy) : null;
+    gfState.beaconLat = lat;
+    gfState.beaconLon = lon;
+    gfState.beaconAcc = acc;
+    gfState.beaconError = '';
+
+    if (!window.supabaseClient) {
+      gfState.beaconError = 'Supabase client not initialized.';
+      updateBeaconUi();
+      return;
+    }
+
+    const token = getBeaconTokenFromHash();
+    gfState.beaconStatus = 'Sending to Supabase…';
+    updateBeaconUi();
+
+    try {
+      const { error } = await window.supabaseClient.rpc('set_mobile_geofence_zone', {
+        p_token: token,
+        p_lat: lat,
+        p_lon: lon,
+        p_accuracy_m: acc
+      });
+      if (error) {
+        gfState.beaconError = `Sync failed (${error.code || 'err'}): ${error.message}`;
+        gfState.beaconStatus = 'Failed to update zone.';
+      } else {
+        gfState.beaconLastSentMs = Date.now();
+        gfState.beaconStatus = `✓ Synced to #admin & ESP32 at ${new Date().toLocaleTimeString()}`;
+      }
+    } catch (e) {
+      gfState.beaconError = e.message || 'Network error';
+      gfState.beaconStatus = 'Failed to update zone.';
+    }
+    updateBeaconUi();
+  }
+
+  window.gfBeaconSendOnce = () => {
+    if (!navigator.geolocation) {
+      gfState.beaconError = 'Geolocation is not supported by this browser.';
+      updateBeaconUi();
+      return;
+    }
+    gfState.beaconError = '';
+    gfState.beaconStatus = 'Acquiring high-accuracy phone GPS…';
+    updateBeaconUi();
+    navigator.geolocation.getCurrentPosition(
+      (pos) => pushPhoneLocation(pos),
+      (err) => {
+        gfState.beaconError = `GPS error: ${err.message}. Allow Location permission and enable GPS.`;
+        gfState.beaconStatus = '';
+        updateBeaconUi();
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  };
+
+  window.gfBeaconToggleWatch = () => {
+    if (gfState.beaconWatchId != null) {
+      navigator.geolocation.clearWatch(gfState.beaconWatchId);
+      gfState.beaconWatchId = null;
+      gfState.beaconStatus = 'Live streaming stopped.';
+      updateBeaconUi();
+      return;
+    }
+    if (!navigator.geolocation) {
+      gfState.beaconError = 'Geolocation is not supported by this browser.';
+      updateBeaconUi();
+      return;
+    }
+    gfState.beaconError = '';
+    gfState.beaconStatus = 'Starting live phone GPS stream…';
+    updateBeaconUi();
+    gfState.beaconWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const now = Date.now();
+        if (now - gfState.beaconLastSentMs >= 2000) {
+          pushPhoneLocation(pos);
+        } else {
+          gfState.beaconLat = pos.coords.latitude;
+          gfState.beaconLon = pos.coords.longitude;
+          gfState.beaconAcc = Number.isFinite(pos.coords.accuracy) ? Math.round(pos.coords.accuracy) : null;
+          updateBeaconUi();
+        }
+      },
+      (err) => {
+        gfState.beaconError = `GPS stream error: ${err.message}`;
+        updateBeaconUi();
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  };
+
+  window.renderMobileBeaconPage = () => {
+    setTimeout(updateBeaconUi, 30);
+    return `
+      <div class="wrap" style="max-width:520px;margin:24px auto;padding:0 16px">
+        <div class="card" style="padding:20px">
+          <span class="k">LumenGrove · Mobile GPS Beacon</span>
+          <h1 tabindex="-1" style="margin:8px 0 8px">📱 Phone Geofence Center</h1>
+          <p style="opacity:.85;margin:0 0 16px">Stand at the kiosk / reference spot and tap below to set the geofence center using your phone's hardware GPS.</p>
+          <div style="padding:12px;border-radius:8px;background:rgba(255,255,255,.04);margin-bottom:14px">
+            <div style="font-size:.8rem;opacity:.7;margin-bottom:4px">Current Phone GPS</div>
+            <div id="gf-beacon-coords" style="font-family:monospace;font-size:.95rem">Waiting for phone GPS fix…</div>
+          </div>
+          <div id="gf-beacon-error" class="sd-notice-warn" role="alert" style="display:none;margin-bottom:12px"></div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <button type="button" class="btn plug" style="width:100%;padding:14px;font-size:1rem" onclick="gfBeaconSendOnce()">📍 Send Phone GPS Now</button>
+            <button type="button" id="gf-beacon-watch-btn" class="btn g" style="width:100%;padding:12px" onclick="gfBeaconToggleWatch()">📡 Auto-Stream Phone GPS</button>
+          </div>
+          <p id="gf-beacon-status" style="margin:14px 0 0;font-size:.9rem;opacity:.9"></p>
         </div>
       </div>
     `;

@@ -6,7 +6,7 @@ const Geo = require('../js/geofence-core.js');
 test('Geofence constants match firmware config and Haversine computes accurate metres', () => {
   assert.equal(Geo.KIOSK_LAT, 12.923454);
   assert.equal(Geo.KIOSK_LON, 77.501199);
-  assert.equal(Geo.ZONE_RADIUS_M, 0.25);
+  assert.equal(Geo.ZONE_RADIUS_M, 1.0);
 
   assert.equal(Geo.haversineMeters(Geo.KIOSK_LAT, Geo.KIOSK_LON, Geo.KIOSK_LAT, Geo.KIOSK_LON), 0);
   const d = Geo.haversineMeters(Geo.KIOSK_LAT, Geo.KIOSK_LON, Geo.KIOSK_LAT + 0.005, Geo.KIOSK_LON);
@@ -75,6 +75,12 @@ test('GeofenceStore debounces OUTSIDE alert (3 consecutive) and supports Acknowl
   }
   store.ingest(bulk);
   assert.equal(store.getBankHistory('BANK_002').length, 50);
+
+  // Updating zone center recalculates distance against the new laptop coordinates
+  store.setZoneCenter(Geo.KIOSK_LAT + 0.005, Geo.KIOSK_LON);
+  const bank2 = store.getBankList(t0 + 65000).find(b => b.bank_id === 'BANK_002');
+  assert.ok(bank2.distanceM > 540 && bank2.distanceM < 570, `Expected ~556m after setZoneCenter, got ${bank2.distanceM}`);
+  assert.equal(bank2.clientInZone, false);
 });
 
 test('GeofenceSimulator walks fake banks inside and outside zone', () => {

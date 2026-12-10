@@ -1389,6 +1389,7 @@ window.updateImpactCalculator = function(hours) {
 };
 
 const PG = {
+  'gf-beacon': () => (typeof window.renderMobileBeaconPage === 'function' ? window.renderMobileBeaconPage() : ''),
   home: () =>
     `<div class="wrap" style="position:relative"><div class="sun"></div><div class="hero"><div><span class="k">LumenGrove · campus power</span><h1 tabindex="-1">${t(
       'h1'

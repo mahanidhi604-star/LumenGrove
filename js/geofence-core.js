@@ -9,7 +9,7 @@
   // Matches GEO_fencing_esp32/src/config.h
   const KIOSK_LAT = 12.923454;
   const KIOSK_LON = 77.501199;
-  const ZONE_RADIUS_M = 0.25;
+  const ZONE_RADIUS_M = 1.0;
   const OFFLINE_TIMEOUT_MS = 30000;
   const DEFAULT_DEBOUNCE_COUNT = 3;
 
@@ -86,6 +86,22 @@
       this._alertSeq = 1;
     }
 
+    clear() {
+      this.history = {};
+      this.latest = {};
+      this.outsideStreak = {};
+      this.alertActive = {};
+      this.alerts = [];
+      this._alertSeq = 1;
+    }
+
+    setZoneCenter(lat, lon) {
+      if (typeof lat === 'number' && typeof lon === 'number' && Number.isFinite(lat) && Number.isFinite(lon)) {
+        this.kioskLat = lat;
+        this.kioskLon = lon;
+      }
+    }
+
     ingest(rows) {
       const list = Array.isArray(rows) ? rows : [rows];
       const newAlerts = [];
@@ -94,6 +110,10 @@
         const id = String(r.bank_id);
         if (!this.history[id]) this.history[id] = [];
         const hist = this.history[id];
+        const tsKey = r.created_at || r.fix_time || null;
+        if (tsKey && hist.some(existing => (existing.created_at || existing.fix_time) === tsKey)) {
+          return;
+        }
         hist.push(r);
         if (hist.length > this.maxHistory) hist.shift();
         this.latest[id] = r;
@@ -182,6 +202,13 @@
       this.kioskLon = o.kioskLon !== undefined ? o.kioskLon : KIOSK_LON;
       this.zoneRadiusM = o.zoneRadiusM !== undefined ? o.zoneRadiusM : ZONE_RADIUS_M;
       this._tick = 0;
+    }
+
+    setZoneCenter(lat, lon) {
+      if (typeof lat === 'number' && typeof lon === 'number' && Number.isFinite(lat) && Number.isFinite(lon)) {
+        this.kioskLat = lat;
+        this.kioskLon = lon;
+      }
     }
 
     step(nowMs) {
