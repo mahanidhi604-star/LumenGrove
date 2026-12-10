@@ -31,7 +31,7 @@
 #define LCD_ROWS 2
 
 #define RFID_SS_PIN 16   // SPI SS / SDA for MFRC522 (GPIO 16)
-#define RFID_RST_PIN 2   // Reset pin for MFRC522 (GPIO 2)
+#define RFID_RST_PIN 4   // Reset pin for MFRC522 (GPIO 4)
 #define RFID_SCK_PIN 18  // Default VSPI SCK (GPIO 18)
 #define RFID_MISO_PIN 19 // Default VSPI MISO (GPIO 19)
 #define RFID_MOSI_PIN 23 // Default VSPI MOSI (GPIO 23)
