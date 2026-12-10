@@ -218,19 +218,6 @@
       if (typeof b.lat !== 'number' || typeof b.lon !== 'number') return;
       const meta = statusInfo(b.status);
       const color = getCssColor(meta.colorVar, '#4ade80');
-      const trailPts = store.getBankTrail(b.bank_id);
-
-      if (!gfState.trails[b.bank_id]) {
-        gfState.trails[b.bank_id] = window.L.polyline(trailPts, {
-          color,
-          weight: 2.5,
-          opacity: 0.45,
-          dashArray: '4 4'
-        }).addTo(gfState.map);
-      } else {
-        gfState.trails[b.bank_id].setLatLngs(trailPts);
-        gfState.trails[b.bank_id].setStyle({ color });
-      }
 
       const popupHtml = `<b>${b.bank_id}</b><br>${meta.shape} ${b.status}${b.distanceM != null ? ` (${b.distanceM} m)` : ''}`;
       if (!gfState.markers[b.bank_id]) {
@@ -345,7 +332,7 @@
             ingestAndNotify(pollData.slice().reverse());
           }
         } catch (e) {}
-      }, 5000);
+      }, 2000);
       gfState.realtimeChan = window.supabaseClient
         .channel('geofence_readings_live')
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'geofence_readings' }, payload => {
