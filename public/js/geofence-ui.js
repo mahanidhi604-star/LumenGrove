@@ -284,6 +284,25 @@
     }, 4000);
   }
 
+  async function fetchGeofenceReadings(limitCount) {
+    let res = await window.supabaseClient
+      .from('geofence_readings')
+      .select('bank_id, lat, lon, in_zone, has_fix, fix_time, created_at')
+      .order('created_at', { ascending: false })
+      .limit(limitCount);
+    if (res.error && (res.error.status === 401 || /jwt/i.test(res.error.message || ''))) {
+      try {
+        await window.supabaseClient.auth.refreshSession();
+        res = await window.supabaseClient
+          .from('geofence_readings')
+          .select('bank_id, lat, lon, in_zone, has_fix, fix_time, created_at')
+          .order('created_at', { ascending: false })
+          .limit(limitCount);
+      } catch (e) {}
+    }
+    return res;
+  }
+
   async function startLiveSource() {
     if (!hasLiveAuth()) {
       gfState.sourceMode = 'simulator';
@@ -295,18 +314,15 @@
     gfState.errorMsg = '';
     gfState.connState = 'Reconnecting';
     try {
-      const { data, error } = await window.supabaseClient
-        .from('geofence_readings')
-        .select('bank_id, lat, lon, in_zone, has_fix, fix_time, created_at')
-        .order('created_at', { ascending: false })
-        .limit(100);
+      const { data, error } = await fetchGeofenceReadings(100);
       if (error) {
         gfState.loading = false;
         gfState.connState = error.code === '42501' || error.status === 401 || error.status === 403 ? 'RLS Denied' : 'Connection Lost';
-        gfState.errorMsg = `Supabase error: ${error.message}`;
+        gfState.errorMsg = `Supabase error (${error.code || error.status || 'err'}): ${error.message}`;
         renderGeofenceLiveRegions();
         return;
       }
+      gfState.connState = 'Connected';
       if (Array.isArray(data) && data.length) {
         ingestAndNotify(data.slice().reverse());
       } else {
@@ -323,13 +339,15 @@
       gfState.livePollTimer = setInterval(async () => {
         if (gfState.sourceMode !== 'live' || !hasLiveAuth()) return;
         try {
-          const { data: pollData, error: pollErr } = await window.supabaseClient
-            .from('geofence_readings')
-            .select('bank_id, lat, lon, in_zone, has_fix, fix_time, created_at')
-            .order('created_at', { ascending: false })
-            .limit(20);
-          if (!pollErr && Array.isArray(pollData) && pollData.length) {
-            ingestAndNotify(pollData.slice().reverse());
+          const { data: pollData, error: pollErr } = await fetchGeofenceReadings(20);
+          if (!pollErr) {
+            if (gfState.connState !== 'Connected') {
+              gfState.connState = 'Connected';
+              gfState.errorMsg = '';
+            }
+            if (Array.isArray(pollData) && pollData.length) {
+              ingestAndNotify(pollData.slice().reverse());
+            }
           }
         } catch (e) {}
       }, 2000);
