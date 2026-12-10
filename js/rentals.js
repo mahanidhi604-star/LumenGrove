@@ -262,7 +262,8 @@ window.publishMqttRentCommand = async (rentPayload) => {
     }
 
     const brokerUrl = window.MQTT_BROKER_WSS || 'wss://broker.hivemq.com:8884/mqtt';
-    const topic = window.MQTT_RENT_TOPIC || 'lumengrove/stations/station_01/rent';
+    const stationSeg = (rentPayload && rentPayload.station_id) ? rentPayload.station_id : (window.DEFAULT_STATION_ID || 'station_01');
+    const topic = `lumengrove/stations/${stationSeg}/rent`;
     const clientId = 'lumengrove_web_' + Math.random().toString(16).substring(2, 10);
 
     console.log(`[MQTT] 1. Initiating connection to HiveMQ broker: ${brokerUrl}`);
@@ -429,7 +430,7 @@ window.simulateBankWebhookApproval = async () => {
   }
 
   // 4. Formulate JSON rent command for ESP32
-  const stationId = 'station_01';
+  const stationId = (p.b && p.b.id) ? p.b.id : (window.DEFAULT_STATION_ID || 'station_01');
   const rentPayload = {
     action: 'rent',
     station_id: stationId,

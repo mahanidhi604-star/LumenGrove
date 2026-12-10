@@ -4975,3 +4975,102 @@ body.pay-sim-mode {
   }
 }
 
+.sd-temp-pill {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: color-mix(in srgb, var(--ac) 20%, transparent);
+  color: var(--ac);
+}
+
+.temp-tab-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.temp-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 18px;
+}
+
+.temp-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.temp-sync-pill {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #34d399;
+  letter-spacing: 0.04em;
+}
+
+.temp-meta-info {
+  font-size: 0.85rem;
+  color: var(--mut);
+}
+
+.temp-hero-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.temp-metric-card {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.temp-metric-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.temp-big-value {
+  font-family: 'Barlow Condensed', monospace;
+  font-size: clamp(2.4rem, 5vw, 3.6rem);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.temp-big-value.temp-val-f {
+  color: var(--ac);
+}
+
+.temp-sub-note {
+  color: var(--mut);
+  font-size: 0.82rem;
+}
+
+.temp-history-card {
+  padding: 20px;
+}
+
+.temp-history-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.temp-row-latest {
+  background: color-mix(in srgb, var(--ac) 10%, transparent);
+}
+
