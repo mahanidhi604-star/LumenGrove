@@ -86,6 +86,15 @@
       this._alertSeq = 1;
     }
 
+    clear() {
+      this.history = {};
+      this.latest = {};
+      this.outsideStreak = {};
+      this.alertActive = {};
+      this.alerts = [];
+      this._alertSeq = 1;
+    }
+
     setZoneCenter(lat, lon) {
       if (typeof lat === 'number' && typeof lon === 'number' && Number.isFinite(lat) && Number.isFinite(lon)) {
         this.kioskLat = lat;
@@ -101,6 +110,10 @@
         const id = String(r.bank_id);
         if (!this.history[id]) this.history[id] = [];
         const hist = this.history[id];
+        const tsKey = r.created_at || r.fix_time || null;
+        if (tsKey && hist.some(existing => (existing.created_at || existing.fix_time) === tsKey)) {
+          return;
+        }
         hist.push(r);
         if (hist.length > this.maxHistory) hist.shift();
         this.latest[id] = r;

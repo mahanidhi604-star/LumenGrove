@@ -32,6 +32,7 @@
     trails: {},
     animFrames: {},
     realtimeChan: null,
+    livePollTimer: null,
     simTimer: null,
     ageTimer: null
   };
@@ -270,6 +271,19 @@
     }
   }
 
+  function clearMapBanks() {
+    store.clear();
+    gfState.selectedBankId = null;
+    if (gfState.map) {
+      Object.values(gfState.markers).forEach(m => { try { gfState.map.removeLayer(m); } catch (e) {} });
+      Object.values(gfState.trails).forEach(t => { try { gfState.map.removeLayer(t); } catch (e) {} });
+    }
+    Object.values(gfState.animFrames).forEach(id => cancelAnimationFrame(id));
+    gfState.markers = {};
+    gfState.trails = {};
+    gfState.animFrames = {};
+  }
+
   function startSimulatorLoop() {
     if (gfState.simTimer) return;
     // Seed initial ticks immediately so demo starts smoothly
@@ -315,6 +329,23 @@
       if (gfState.realtimeChan) {
         try { window.supabaseClient.removeChannel(gfState.realtimeChan); } catch (e) {}
       }
+      if (gfState.livePollTimer) {
+        clearInterval(gfState.livePollTimer);
+        gfState.livePollTimer = null;
+      }
+      gfState.livePollTimer = setInterval(async () => {
+        if (gfState.sourceMode !== 'live' || !hasLiveAuth()) return;
+        try {
+          const { data: pollData, error: pollErr } = await window.supabaseClient
+            .from('geofence_readings')
+            .select('bank_id, lat, lon, in_zone, has_fix, fix_time, created_at')
+            .order('created_at', { ascending: false })
+            .limit(20);
+          if (!pollErr && Array.isArray(pollData) && pollData.length) {
+            ingestAndNotify(pollData.slice().reverse());
+          }
+        } catch (e) {}
+      }, 5000);
       gfState.realtimeChan = window.supabaseClient
         .channel('geofence_readings_live')
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'geofence_readings' }, payload => {
@@ -436,10 +467,21 @@
       if (typeof window.toast === 'function') window.toast('Live mode requires signed-in Supabase admin');
       return;
     }
+    if (gfState.sourceMode !== mode) {
+      clearMapBanks();
+    }
     gfState.sourceMode = mode;
     if (mode === 'live') {
       startLiveSource();
     } else {
+      if (gfState.livePollTimer) {
+        clearInterval(gfState.livePollTimer);
+        gfState.livePollTimer = null;
+      }
+      if (gfState.realtimeChan) {
+        try { window.supabaseClient.removeChannel(gfState.realtimeChan); } catch (e) {}
+        gfState.realtimeChan = null;
+      }
       gfState.connState = 'Simulated';
       gfState.errorMsg = '';
       startSimulatorLoop();
