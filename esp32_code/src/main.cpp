@@ -39,7 +39,7 @@
 #define TEMP_PROBE_PIN 15 // DS18B20 1-Wire DQ pin (GPIO 15, requires 4.7k pull-up to 3.3V)
 
 #define SOLENOID_LOCK_PIN 5     // Solenoid + Relay IN pin (GPIO 5)
-#define RELAY_ACTIVE_LOW false  // false = HIGH pulls lock inside (unlocks), LOW pushes lock out (locks)
+#define RELAY_ACTIVE_LOW true   // true = LOW/GND pulls lock inside, Hi-Z INPUT turns 5V relay 100% OFF
 #define UNLOCK_PULSE_MS 7000    // Lock stays inside (unlocked) for 7 seconds, then comes back out
 
 // ============================================================================
@@ -162,8 +162,7 @@ void loop()
 // ============================================================================
 void setupHardware()
 {
-  // Solenoid Lock Relay (start locked / out)
-  pinMode(SOLENOID_LOCK_PIN, OUTPUT);
+  // Solenoid Lock Relay (start locked / out via Hi-Z INPUT)
   lockSolenoid();
 
   // I2C Wire and LCD Display
@@ -201,13 +200,31 @@ void setupHardware()
 
 void unlockSolenoid()
 {
-  digitalWrite(SOLENOID_LOCK_PIN, RELAY_ACTIVE_LOW ? LOW : HIGH);
+  if (RELAY_ACTIVE_LOW)
+  {
+    pinMode(SOLENOID_LOCK_PIN, OUTPUT);
+    digitalWrite(SOLENOID_LOCK_PIN, LOW); // Pull IN to GND -> Relay ON -> Lock INSIDE
+  }
+  else
+  {
+    pinMode(SOLENOID_LOCK_PIN, OUTPUT);
+    digitalWrite(SOLENOID_LOCK_PIN, HIGH);
+  }
   Serial.println(F("[LOCK] Solenoid energized -> Lock INSIDE (unlocked for 7s)"));
 }
 
 void lockSolenoid()
 {
-  digitalWrite(SOLENOID_LOCK_PIN, RELAY_ACTIVE_LOW ? HIGH : LOW);
+  if (RELAY_ACTIVE_LOW)
+  {
+    // High-impedance INPUT (same as unplugging IN) so 5V relay turns 100% OFF without 3.3V leakage
+    pinMode(SOLENOID_LOCK_PIN, INPUT);
+  }
+  else
+  {
+    pinMode(SOLENOID_LOCK_PIN, OUTPUT);
+    digitalWrite(SOLENOID_LOCK_PIN, LOW);
+  }
   Serial.println(F("[LOCK] Solenoid de-energized -> Lock OUT (locked)"));
 }
 
