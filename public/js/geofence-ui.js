@@ -196,6 +196,24 @@
         store.setZoneCenter(gfState.zoneLat, gfState.zoneLon);
         sim.setZoneCenter(gfState.zoneLat, gfState.zoneLon);
         updateZoneOverlayOnMap(true);
+        if (hasLiveAuth() && window.supabaseClient) {
+          window.supabaseClient
+            .from('geofence_zones')
+            .upsert({
+              id: 'default',
+              lat: gfState.zoneLat,
+              lon: gfState.zoneLon,
+              accuracy_m: gfState.zoneAccuracyM,
+              source: 'device',
+              updated_at: new Date().toISOString()
+            }, { onConflict: 'id' })
+            .then(({ error }) => {
+              if (error) {
+                gfState.errorMsg = `Zone save error (${error.code || error.status || 'err'}): ${error.message}`;
+                if (window.S && window.S.adminTab === 'geofence') renderGeofenceLiveRegions();
+              }
+            });
+        }
         if (window.S && window.S.adminTab === 'geofence') {
           renderGeofenceLiveRegions();
         }
@@ -331,10 +349,14 @@
         .select('lat, lon, radius_m, accuracy_m, source, updated_at')
         .eq('id', 'default')
         .maybeSingle();
-      if (!error && data) {
+      if (error) {
+        gfState.errorMsg = `Zone sync error (${error.code || error.status || 'err'}): ${error.message}`;
+      } else if (data) {
         applyRemoteZone(data, true);
       }
-    } catch (e) {}
+    } catch (e) {
+      gfState.errorMsg = `Zone sync error: ${e.message || e}`;
+    }
   }
 
   async function fetchGeofenceReadings(limitCount) {
@@ -662,6 +684,7 @@
       startLiveSource();
     } else if (!gfState.simTimer && gfState.sourceMode === 'simulator') {
       startSimulatorLoop();
+      fetchZoneFromSupabase();
     }
     if (!gfState.ageTimer) {
       gfState.ageTimer = setInterval(() => {

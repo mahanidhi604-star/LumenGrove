@@ -191,6 +191,7 @@ bool supabase_fetch_zone(double* lat, double* lon, double* radius_m) {
 
     const int code = http.GET();
     if (code < 200 || code >= 300) {
+        Serial.printf("[ZONE] GET failed: http=%d\n", code);
         http.end();
         return false;
     }
