@@ -272,26 +272,35 @@
 
     const banks = store.getBankList(Date.now());
     banks.forEach(b => {
-      if (typeof b.lat !== 'number' || typeof b.lon !== 'number') return;
+      let plotLat = b.lat;
+      let plotLon = b.lon;
+      let isLastKnown = false;
+      if (typeof plotLat !== 'number' || typeof plotLon !== 'number') {
+        const prevFix = store.getBankHistory(b.bank_id).find(r => typeof r.lat === 'number' && typeof r.lon === 'number' && Number.isFinite(r.lat) && Number.isFinite(r.lon));
+        if (!prevFix) return;
+        plotLat = prevFix.lat;
+        plotLon = prevFix.lon;
+        isLastKnown = true;
+      }
       const meta = statusInfo(b.status);
       const color = getCssColor(meta.colorVar, '#4ade80');
 
-      const popupHtml = `<b>${b.bank_id}</b><br>${meta.shape} ${b.status}${b.distanceM != null ? ` (${b.distanceM} m)` : ''}`;
+      const popupHtml = `<b>${b.bank_id}</b><br>${meta.shape} ${b.status}${isLastKnown ? ' (last known fix)' : ''}${b.distanceM != null ? ` (${b.distanceM} m)` : ''}`;
       if (!gfState.markers[b.bank_id]) {
-        const marker = window.L.circleMarker([b.lat, b.lon], {
+        const marker = window.L.circleMarker([plotLat, plotLon], {
           radius: 9,
           color: getCssColor('--fg', '#fff'),
           fillColor: color,
-          fillOpacity: 0.95,
+          fillOpacity: isLastKnown ? 0.6 : 0.95,
           weight: 2
         }).addTo(gfState.map).bindPopup(popupHtml);
         marker.on('click', () => window.gfSelectBank(b.bank_id));
         gfState.markers[b.bank_id] = marker;
       } else {
         const m = gfState.markers[b.bank_id];
-        m.setStyle({ fillColor: color });
+        m.setStyle({ fillColor: color, fillOpacity: isLastKnown ? 0.6 : 0.95 });
         m.setPopupContent(popupHtml);
-        animateMarkerTo(b.bank_id, m, [b.lat, b.lon]);
+        animateMarkerTo(b.bank_id, m, [plotLat, plotLon]);
       }
     });
   }
