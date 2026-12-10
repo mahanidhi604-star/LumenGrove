@@ -435,6 +435,11 @@ void onMqttMessage(char *topic, byte *payload, unsigned int length)
   {
     handleRentCommand(stationId, bankId, userId);
   }
+  else if (strcmp(action, "return") == 0)
+  {
+    String tagOrBank = (strlen(bankId) > 0) ? String(bankId) : String("REMOTE_BTN");
+    handleReturnTap(tagOrBank);
+  }
   else
   {
     Serial.printf("[MQTT] Unknown action: '%s'. Ignored.\n", action);

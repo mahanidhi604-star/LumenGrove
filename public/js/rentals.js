@@ -457,6 +457,55 @@ window.simulateBankWebhookApproval = async () => {
 // Alias for convenience so simulatePayment() also triggers this handler
 window.simulatePayment = window.simulateBankWebhookApproval;
 
+window.triggerRemoteReturn = async () => {
+  const stationId = (S.rent && S.rent.st && S.rent.st.id)
+    ? S.rent.st.id
+    : (S.pick && S.pick.id)
+    ? S.pick.id
+    : (window.DEFAULT_STATION_ID || 'station_01');
+  const bankId = (S.rent && S.rent.bank_id) ? S.rent.bank_id : '';
+  const rentalId = (S.rent && S.rent.id) ? S.rent.id : '';
+
+  const returnPayload = {
+    action: 'return',
+    station_id: stationId,
+    bank_id: bankId,
+    rental_id: rentalId
+  };
+
+  toast('Sending return signal to station kiosk...');
+
+  try {
+    await window.publishMqttRentCommand(returnPayload);
+    toast('✓ Bank Returned! Station LCD updated.');
+  } catch (mqttErr) {
+    console.error('[MQTT] Return publish error:', mqttErr);
+    toast('⚠️ MQTT return publish failed, updating rental state...');
+  }
+
+  // If there is an active rental on the website, close it cleanly
+  if (S.rent && typeof window.retn === 'function') {
+    await window.retn();
+  } else {
+    S.pay = null;
+    // Also mark any rented banks/open rentals returned in Supabase as fallback
+    if (window.supabaseClient) {
+      try {
+        await window.supabaseClient
+          .from('banks')
+          .update({ is_rented: false })
+          .eq('is_rented', true);
+        await window.supabaseClient
+          .from('rentals')
+          .update({ status: 'completed', returned_at: new Date().toISOString() })
+          .eq('status', 'active');
+      } catch (e) {}
+    }
+    if ($('#rb')) rr();
+    else go(1);
+  }
+};
+
 window.cancelPayment = () => {
   if (window._paySyncInterval) {
     clearInterval(window._paySyncInterval);

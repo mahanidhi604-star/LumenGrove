@@ -1136,8 +1136,17 @@ function renderBentoHub(activeView) {
     </div>
   </div>` : '';
 
+  const returnCard = `<div class="card s4" style="--i:7;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+    <div>
+      <span class="k">Station Kiosk Return</span>
+      <h3 style="margin:2px 0">Done charging?</h3>
+      <p style="margin:0;font-size:0.86rem;color:var(--mut)">Return your power bank to the kiosk to end the session and update the station LCD.</p>
+    </div>
+    <button type="button" class="btn" onclick="triggerRemoteReturn()" style="min-width:160px">Return</button>
+  </div>`;
+
   // Fully integrated Rental Hub: radar map, stations, power banks, duration & instant checkout in one view
-  const orderedCards = `${hero}${prim}${mapCard}${stationsCard}${banksCard}${rateCard}${payCard}`;
+  const orderedCards = `${hero}${prim}${mapCard}${stationsCard}${banksCard}${rateCard}${payCard}${returnCard}`;
 
   return `${stickyHud}<div class="wrap"><div class="bento">${orderedCards}</div></div>`;
 }
