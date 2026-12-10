@@ -81,13 +81,19 @@ void supabase_enqueue(const TelemetryRecord& rec) {
     s_count++;
 }
 
-static bool post_record(const TelemetryRecord& rec) {
-    WiFiClientSecure client;
+static void configure_tls(WiFiClientSecure& client) {
 #if SUPABASE_INSECURE_DEBUG
     client.setInsecure();
+#elif defined(ESP_ARDUINO_VERSION) && (ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 1, 0))
+    client.useBuiltinCACertBundle();
 #else
     client.setCACert(SUPABASE_ROOT_CA);
 #endif
+}
+
+static bool post_record(const TelemetryRecord& rec) {
+    WiFiClientSecure client;
+    configure_tls(client);
 
     HTTPClient http;
     char url[160];
@@ -102,7 +108,9 @@ static bool post_record(const TelemetryRecord& rec) {
     }
 
     http.addHeader("apikey", SUPABASE_ANON_KEY);
-    http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+    if (strncmp(SUPABASE_ANON_KEY, "eyJ", 3) == 0) {
+        http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+    }
     http.addHeader("Content-Type", "application/json");
     http.addHeader("Prefer", "return=minimal");
 
@@ -130,6 +138,12 @@ static bool post_record(const TelemetryRecord& rec) {
 
     const int code = http.POST(body);
     s_last_http_code = code;
+    if (code < 0) {
+        char tls_err[128] = {0};
+        client.lastError(tls_err, sizeof(tls_err));
+        Serial.printf("[SUPABASE] POST failed: http=%d err=%s tls=%s\n",
+                      code, http.errorToString(code).c_str(), tls_err);
+    }
     http.end();
 
     return (code >= 200 && code < 300);
@@ -167,11 +181,7 @@ bool supabase_fetch_zone(double* lat, double* lon, double* radius_m) {
     }
 
     WiFiClientSecure client;
-#if SUPABASE_INSECURE_DEBUG
-    client.setInsecure();
-#else
-    client.setCACert(SUPABASE_ROOT_CA);
-#endif
+    configure_tls(client);
 
     HTTPClient http;
     char url[192];
@@ -187,9 +197,19 @@ bool supabase_fetch_zone(double* lat, double* lon, double* radius_m) {
     }
 
     http.addHeader("apikey", SUPABASE_ANON_KEY);
-    http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+    if (strncmp(SUPABASE_ANON_KEY, "eyJ", 3) == 0) {
+        http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+    }
 
     const int code = http.GET();
+    if (code < 0) {
+        char tls_err[128] = {0};
+        client.lastError(tls_err, sizeof(tls_err));
+        Serial.printf("[ZONE] GET failed: http=%d err=%s tls=%s\n",
+                      code, http.errorToString(code).c_str(), tls_err);
+        http.end();
+        return false;
+    }
     if (code < 200 || code >= 300) {
         Serial.printf("[ZONE] GET failed: http=%d\n", code);
         http.end();
