@@ -22,6 +22,12 @@
     soundOn: false,
     map: null,
     zoneCircle: null,
+    laptopMarker: null,
+    zoneLat: G.KIOSK_LAT,
+    zoneLon: G.KIOSK_LON,
+    zoneAccuracyM: null,
+    geoStatus: 'pending', // 'pending' | 'ready' | 'denied' | 'unsupported'
+    geoRequested: false,
     markers: {},
     trails: {},
     animFrames: {},
@@ -102,29 +108,108 @@
     gfState.animFrames[bankId] = requestAnimationFrame(step);
   }
 
+  function updateZoneOverlayOnMap(recenter) {
+    const coordsEl = document.getElementById('gf-zone-coords');
+    if (coordsEl) {
+      const accTxt = gfState.zoneAccuracyM != null ? ` (±${gfState.zoneAccuracyM} m)` : '';
+      const srcTxt = gfState.geoStatus === 'ready' ? 'Laptop GPS' : 'Fallback';
+      coordsEl.textContent = `Zone (${srcTxt}): ${gfState.zoneLat.toFixed(6)}, ${gfState.zoneLon.toFixed(6)}${accTxt} · R=${G.ZONE_RADIUS_M} m`;
+    }
+    if (!gfState.map) return;
+
+    const center = [gfState.zoneLat, gfState.zoneLon];
+    const zonePopup = gfState.geoStatus === 'ready'
+      ? `<b>Laptop Zone (${G.ZONE_RADIUS_M} m)</b><br>${gfState.zoneLat.toFixed(6)}, ${gfState.zoneLon.toFixed(6)}`
+      : `<b>Kiosk Zone (${G.ZONE_RADIUS_M} m)</b>`;
+
+    if (gfState.zoneCircle) {
+      gfState.zoneCircle.setLatLng(center);
+      gfState.zoneCircle.setRadius(G.ZONE_RADIUS_M);
+      gfState.zoneCircle.setPopupContent(zonePopup);
+    }
+    if (gfState.laptopMarker) {
+      gfState.laptopMarker.setLatLng(center);
+      gfState.laptopMarker.setPopupContent(zonePopup);
+    }
+    if (recenter) {
+      gfState.map.setView(center, 19, { animate: !prefersReducedMotion() });
+    }
+  }
+
+  function requestLaptopGeolocation(force) {
+    if (gfState.geoRequested && !force) return;
+    gfState.geoRequested = true;
+    if (!navigator.geolocation) {
+      gfState.geoStatus = 'unsupported';
+      updateZoneOverlayOnMap(false);
+      return;
+    }
+    gfState.geoStatus = 'pending';
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        gfState.zoneLat = pos.coords.latitude;
+        gfState.zoneLon = pos.coords.longitude;
+        gfState.zoneAccuracyM = Number.isFinite(pos.coords.accuracy) ? Math.round(pos.coords.accuracy) : null;
+        gfState.geoStatus = 'ready';
+        store.setZoneCenter(gfState.zoneLat, gfState.zoneLon);
+        sim.setZoneCenter(gfState.zoneLat, gfState.zoneLon);
+        updateZoneOverlayOnMap(true);
+        if (window.S && window.S.adminTab === 'geofence') {
+          renderGeofenceLiveRegions();
+        }
+      },
+      (err) => {
+        gfState.geoStatus = 'denied';
+        if (!gfState.errorMsg) {
+          gfState.errorMsg = `Browser location unavailable (${err.message}); using fallback zone center.`;
+        }
+        updateZoneOverlayOnMap(false);
+        if (window.S && window.S.adminTab === 'geofence') {
+          renderGeofenceLiveRegions();
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  }
+
   function initOrUpdateMap() {
     const mapEl = document.getElementById('gf-leaflet-map');
     if (!mapEl || typeof window.L === 'undefined') return;
+
+    requestLaptopGeolocation(false);
 
     if (!gfState.map || gfState.map._container !== mapEl) {
       if (gfState.map) {
         try { gfState.map.remove(); } catch (e) {}
         gfState.markers = {};
         gfState.trails = {};
+        gfState.zoneCircle = null;
+        gfState.laptopMarker = null;
       }
-      gfState.map = window.L.map(mapEl, { zoomControl: true }).setView([G.KIOSK_LAT, G.KIOSK_LON], 17);
+      gfState.map = window.L.map(mapEl, { zoomControl: true, maxZoom: 22 }).setView([gfState.zoneLat, gfState.zoneLon], 19);
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 20,
+        maxNativeZoom: 19,
+        maxZoom: 22,
         attribution: '&copy; OpenStreetMap'
       }).addTo(gfState.map);
 
-      gfState.zoneCircle = window.L.circle([G.KIOSK_LAT, G.KIOSK_LON], {
-        radius: Math.max(G.ZONE_RADIUS_M, 8), // Minimum visual ring at campus zoom; popup shows exact configured radius
+      gfState.zoneCircle = window.L.circle([gfState.zoneLat, gfState.zoneLon], {
+        radius: G.ZONE_RADIUS_M,
         color: getCssColor('--ac', '#f08a24'),
         fillColor: getCssColor('--ac2', '#c9d86a'),
-        fillOpacity: 0.2,
+        fillOpacity: 0.25,
         weight: 2
-      }).addTo(gfState.map).bindPopup(`Kiosk Zone (${G.ZONE_RADIUS_M} m)`);
+      }).addTo(gfState.map).bindPopup(`<b>Laptop Zone (${G.ZONE_RADIUS_M} m)</b>`);
+
+      gfState.laptopMarker = window.L.circleMarker([gfState.zoneLat, gfState.zoneLon], {
+        radius: 5,
+        color: getCssColor('--ac', '#f08a24'),
+        fillColor: getCssColor('--fg', '#fff'),
+        fillOpacity: 1,
+        weight: 2
+      }).addTo(gfState.map).bindPopup(`<b>Laptop Zone (${G.ZONE_RADIUS_M} m)</b>`);
+
+      updateZoneOverlayOnMap(false);
     }
 
     const banks = store.getBankList(Date.now());
@@ -308,8 +393,13 @@
 
     if (histEl && gfState.selectedBankId) {
       const hist = store.getBankHistory(gfState.selectedBankId);
+      const deriveOpts = {
+        kioskLat: gfState.zoneLat,
+        kioskLon: gfState.zoneLon,
+        zoneRadiusM: G.ZONE_RADIUS_M
+      };
       histEl.innerHTML = hist.map(r => {
-        const d = G.deriveBankStatus(r, nowMs);
+        const d = G.deriveBankStatus(r, nowMs, deriveOpts);
         return `<tr>
           <td>${new Date(r.created_at || r.fix_time).toLocaleTimeString()}</td>
           <td>${d.status}${d.mismatch ? ' ⚠' : ''}</td>
@@ -330,10 +420,15 @@
   window.gfCentreOnBank = () => {
     const b = store.getBankList(Date.now()).find(x => x.bank_id === gfState.selectedBankId);
     if (b && typeof b.lat === 'number' && typeof b.lon === 'number' && gfState.map) {
-      gfState.map.setView([b.lat, b.lon], 18, { animate: !prefersReducedMotion() });
+      gfState.map.setView([b.lat, b.lon], 20, { animate: !prefersReducedMotion() });
     } else if (gfState.map) {
-      gfState.map.setView([G.KIOSK_LAT, G.KIOSK_LON], 17);
+      gfState.map.setView([gfState.zoneLat, gfState.zoneLon], 19);
     }
+  };
+
+  window.gfLocateLaptop = () => {
+    gfState.errorMsg = '';
+    requestLaptopGeolocation(true);
   };
 
   window.gfSetSource = (mode) => {
@@ -404,8 +499,9 @@
           </div>
           <button type="button" class="btn btn-sm g" onclick="gfToggleSound()">${gfState.soundOn ? 'Sound: On' : 'Sound: Off'}</button>
           <button type="button" class="btn btn-sm g" id="gf-centre-btn" onclick="gfCentreOnBank()">${t('gf_centre') || 'Centre map on bank'}</button>
+          <button type="button" class="btn btn-sm g" id="gf-locate-btn" onclick="gfLocateLaptop()">Locate Laptop</button>
         </div>
-        <small>Zone: ${G.KIOSK_LAT}, ${G.KIOSK_LON} · R=${G.ZONE_RADIUS_M} m</small>
+        <small id="gf-zone-coords">Zone (${gfState.geoStatus === 'ready' ? 'Laptop GPS' : 'Fallback'}): ${gfState.zoneLat.toFixed(6)}, ${gfState.zoneLon.toFixed(6)} · R=${G.ZONE_RADIUS_M} m</small>
       </div>
       ${gfState.errorMsg ? `<div class="sd-notice-warn" role="alert">${gfState.errorMsg}</div>` : ''}
       <div class="gf-layout">
