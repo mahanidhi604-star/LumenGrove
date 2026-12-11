@@ -108,6 +108,24 @@ function waitServer(url, retries = 25) {
     await page.waitForSelector('#sd-csv-btn', { timeout: 3000 });
     assert.ok(await page.isVisible('.sd-notice-warn'), 'Placeholder rating notice visible until edited');
 
+    const fleetOverflow = await page.evaluate(() => {
+      const tbl = document.querySelector('.datav-fleet-table');
+      if (!tbl) return { missing: true };
+      const tw = tbl.closest('.tw');
+      return {
+        missing: false,
+        tableOverflow: tbl.scrollWidth > tbl.clientWidth,
+        twOverflow: tw ? tw.scrollWidth > tw.clientWidth : false,
+        tblScroll: tbl.scrollWidth,
+        tblClient: tbl.clientWidth,
+        twScroll: tw ? tw.scrollWidth : null,
+        twClient: tw ? tw.clientWidth : null
+      };
+    });
+    assert.equal(fleetOverflow.missing, false, 'Fleet Summary table should exist');
+    assert.equal(fleetOverflow.tableOverflow, false, `Fleet Summary table has horizontal overflow: ${JSON.stringify(fleetOverflow)}`);
+    assert.equal(fleetOverflow.twOverflow, false, `Fleet Summary .tw wrapper has horizontal overflow: ${JSON.stringify(fleetOverflow)}`);
+
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.click('#sd-csv-btn')
@@ -116,7 +134,13 @@ function waitServer(url, retries = 25) {
     const csvPath = await download.path();
     const csvText = fs.readFileSync(csvPath, 'utf8');
     assert.match(csvText, /^ts_unix,iso_time,station_id,channel,value,unit,status/);
-    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'sd_operations.png') });
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'sd_operations_olive.png'), fullPage: true });
+    await page.selectOption('select[aria-label="Theme"]', 'amber');
+    await page.waitForTimeout(200);
+    assert.equal(await page.getAttribute('html', 'data-t'), 'amber');
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'sd_operations_amber.png'), fullPage: true });
+    await page.selectOption('select[aria-label="Theme"]', 'olive');
+    await page.waitForTimeout(200);
 
     // 4. Geofence tab
     await page.click('.sd-tab:has-text("Geofence")');
@@ -130,6 +154,7 @@ function waitServer(url, retries = 25) {
     // 5. Complaints tab
     await page.click('.sd-tab:has-text("Complaints")');
     await page.waitForSelector('#datav-complaints-list', { timeout: 3000 });
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'sd_complaints_olive.png') });
 
     assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join('; ')}`);
     console.log('✓ Playwright E2E Sensor Dashboard tests passed (Live, Overview, Operations, Complaints, Windowing, Pause, Scenarios, Themes, CSV Export)');

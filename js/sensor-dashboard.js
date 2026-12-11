@@ -764,11 +764,11 @@
 
     const operationsTabHtml = `
       <div class="sd-ops-grid">
-        <div class="card">
+        <div class="card sd-ops-wide">
           <h3>${t('sd_fleet_summary')}</h3>
           ${typeof renderStationTable === 'function' ? renderStationTable() : ''}
         </div>
-        <div class="card">
+        <div class="card sd-ops-wide">
           <h3>${t('sd_service_queue')}</h3>
           ${typeof renderTechnicianSlotMatrix === 'function' ? renderTechnicianSlotMatrix(state.stationId) : ''}
         </div>

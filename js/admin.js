@@ -1094,6 +1094,7 @@ const renderSegmentedBar = (pct) => {
 const renderStationTable = () => {
   const curStn = (window.S && window.S.inspectedStation) || 'library';
   return `
+  <div class="tw">
   <table class="datav-fleet-table">
     <thead>
       <tr>
@@ -1113,24 +1114,25 @@ const renderStationTable = () => {
         <tr id="stn-row-${s.id}" class="${isSelected ? 'stn-selected-row' : ''}">
           <td><b>${s.n}</b></td>
           <td><b>${s.free}/${s.slots}</b></td>
-          <td><span style="color:#00e5ff">${s.solar | 0} W</span></td>
-          <td><span style="${s.temp > 35 ? 'color:#f08a24' : ''}">${s.temp.toFixed(1)}°C</span></td>
+          <td><span style="color:var(--ac)">${s.solar | 0} W</span></td>
+          <td><span style="${s.temp > 35 ? 'color:var(--warn)' : ''}">${s.temp.toFixed(1)}°C</span></td>
           <td>${renderSegmentedBar(s.batt)}</td>
           <td>
             <span id="stn-status-${s.id}" class="datav-status-tag ${s.ok ? 'online' : 'offline'}">
-              <span class="datav-dot-pulse" style="display:inline-block;width:5px;height:5px;background:${s.ok ? '#34d399' : '#f87171'};border-radius:50%;margin-right:4px"></span>
+              <span class="datav-dot-pulse" style="display:inline-block;width:5px;height:5px;background:${s.ok ? 'var(--ok)' : 'var(--crit)'};border-radius:50%;margin-right:4px"></span>
               ${s.ok ? 'ONLINE' : 'OFFLINE'}
             </span>
           </td>
           <td>
-            <button type="button" class="btn btn-sm btn-target ${isSelected ? 'active' : ''}" data-stn="${s.id}" onclick="focusStationOnGlobe('${s.id}')">
-              ${isSelected ? 'LOCKED 🎯' : 'TARGET 🎯'}
+            <button type="button" class="btn btn-sm btn-target ${isSelected ? 'active' : ''}" data-stn="${s.id}" onclick="sdSelectStation('${s.id}')">
+              ${isSelected ? 'Selected' : 'Inspect'}
             </button>
           </td>
         </tr>
       `}).join('')}
     </tbody>
   </table>
+  </div>
   `;
 };
 
@@ -1138,6 +1140,9 @@ const renderStationTable = () => {
 const renderTechnicianSlotMatrix = (activeStationId = 'library') => {
   const stn = getStn(activeStationId);
   const bays = window.initStationBays(activeStationId);
+  const stationKind = activeStationId === (window.LumenSensorConfig?.PHYSICAL_STATION_ID || 'library')
+    ? 'Physical Station'
+    : 'Simulated Station';
 
   return `
     <div class="datav-panel datav-tech-panel">
@@ -1148,8 +1153,8 @@ const renderTechnicianSlotMatrix = (activeStationId = 'library') => {
         <span class="datav-corner-bracket br"></span>
         <div style="display:flex;justify-content:space-between;align-items:center;width:100%;flex-wrap:wrap;gap:8px">
           <div>
-            <h3 style="margin:0;color:#00e5ff">8-BAY HARDWARE DIAGNOSTICS</h3>
-            <small style="color:var(--adm-mut)">Physical Bay Status for <b>${stn.n}</b></small>
+            <h3 style="margin:0;color:var(--ac)">Bay Diagnostics</h3>
+            <small style="color:var(--mut)">${stationKind} · <b>${stn.n}</b></small>
           </div>
           <div style="display:flex;gap:6px">
             <button class="btn btn-sm g" onclick="techCalibrate('${stn.id}')">🩺 Health Ping Sweep</button>
@@ -1161,7 +1166,7 @@ const renderTechnicianSlotMatrix = (activeStationId = 'library') => {
           const slotNum = bay.slotNum;
           const isEmpty = bay.isEmpty;
           const isWarning = bay.isWarning;
-          const typeName = isEmpty ? 'Available Slot' : ((window.CATS && window.CATS[bay.type]?.n) || bay.type);
+          const typeName = isEmpty ? 'Available Bay' : ((window.CATS && window.CATS[bay.type]?.n) || bay.type);
 
           return `
             <div id="bay-card-${stn.id}-${slotNum}" class="datav-slot-card ${isEmpty ? 'empty' : ''} ${isWarning ? 'warning' : ''}">
@@ -1174,14 +1179,14 @@ const renderTechnicianSlotMatrix = (activeStationId = 'library') => {
                 <div class="slot-metrics">
                   <span>SoC: <b>${isEmpty ? '—' : bay.soc + '%'}</b></span>
                   <span>Volt: <b>${isEmpty ? '0.00V' : bay.volt + 'V'}</b></span>
-                  <span>Temp: <b style="${isWarning ? 'color:#f08a24' : ''}">${bay.temp}°C</b></span>
+                  <span>Temp: <b style="${isWarning ? 'color:var(--warn)' : ''}">${bay.temp}°C</b></span>
                 </div>
               </div>
               <div class="slot-actions">
                 ${isEmpty 
-                  ? `<button class="btn btn-sm" onclick="techRestockSlot('${stn.id}', ${slotNum})" style="background:#00e5ff;color:#021626;font-weight:700;border:none;width:100%" title="Restock fully charged power bank into bay">📥 Restock Bank</button>`
+                  ? `<button class="btn btn-sm" onclick="techRestockSlot('${stn.id}', ${slotNum})" style="background:var(--ac);color:var(--on);font-weight:700;border:none;width:100%" title="Restock fully charged Power Bank into bay">📥 Restock Power Bank</button>`
                   : `<button class="btn btn-sm g" onclick="techUnlockSlot('${stn.id}', ${slotNum})" title="Force unlock solenoid">⚡ Unlock</button>
-                     <button class="btn btn-sm g" onclick="techClearJam('${stn.id}', ${slotNum})" title="Recalibrate slot">🔄 Reset</button>`
+                     <button class="btn btn-sm g" onclick="techClearJam('${stn.id}', ${slotNum})" title="Recalibrate bay">🔄 Reset</button>`
                 }
               </div>
             </div>
@@ -1214,7 +1219,7 @@ const renderComplaintsCards = () => {
   });
 
   if (filtered.length === 0) {
-    return `<div class="datav-panel" style="text-align:center;padding:32px 16px;color:var(--adm-mut)">
+    return `<div class="datav-panel" style="text-align:center;padding:32px 16px;color:var(--mut)">
       <p style="font-size:1.1rem;margin:0">✓ No complaints found matching current filters.</p>
     </div>`;
   }
@@ -1236,7 +1241,7 @@ const renderComplaintsCards = () => {
               <div style="display:flex;align-items:center;gap:8px">
                 <b class="ticket-code">${c.id}</b>
                 <span class="ticket-cat-badge">${c.category}</span>
-                ${c.isNew ? `<span class="ticket-status-pill urgent" style="background:rgba(240,138,36,0.25);border:1px solid #f08a24;color:#f08a24;animation:slotPulseAmber 0.8s infinite alternate">⚡ NEW ALERT</span>` : ''}
+                ${c.isNew ? `<span class="ticket-status-pill urgent" style="background:color-mix(in srgb,var(--warn) 22%,transparent);border:1px solid var(--warn);color:var(--warn);animation:slotPulseAmber 0.8s infinite alternate">⚡ NEW ALERT</span>` : ''}
               </div>
               <div style="display:flex;align-items:center;gap:8px">
                 <span class="ticket-status-pill ${c.status.toLowerCase()}">● ${c.status}</span>
@@ -1255,7 +1260,7 @@ const renderComplaintsCards = () => {
                 </div>
                 <div>
                   <small>VERIFIED PHONE</small>
-                  <b style="color:#00e5ff">${c.phone || '+91 98765 43210'}</b>
+                  <b style="color:var(--ac)">${c.phone || '+91 98765 43210'}</b>
                 </div>
                 <div>
                   <small>STUDENT EMAIL</small>
@@ -1303,19 +1308,19 @@ const renderComplaintsHub = () => {
         </div>
         <div class="datav-panel kpi-card urgent">
           <small>OPEN TICKETS</small>
-          <b style="color:#f08a24">${openCount}</b>
+          <b style="color:var(--warn)">${openCount}</b>
         </div>
         <div class="datav-panel kpi-card">
           <small>IN PROGRESS</small>
-          <b style="color:#00e5ff">${invCount}</b>
+          <b style="color:var(--ac)">${invCount}</b>
         </div>
         <div class="datav-panel kpi-card">
           <small>RESOLVED TICKETS</small>
-          <b style="color:#34d399">${resCount}</b>
+          <b style="color:var(--ok)">${resCount}</b>
         </div>
         <div class="datav-panel kpi-card">
           <small>RESOLUTION RATE</small>
-          <b style="color:#34d399">96.4%</b>
+          <b style="color:var(--ok)">96.4%</b>
         </div>
       </div>
 

@@ -1160,17 +1160,18 @@ body.admin-telemetry-mode #v {
 
 .datav-panel {
   position: relative;
-  background: rgba(6, 15, 30, 0.88);
-  border: 1px solid rgba(0, 229, 255, 0.25);
-  border-radius: 4px;
+  background: var(--card);
+  border: 1px solid var(--ln);
+  border-radius: 6px;
   padding: 14px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), inset 0 0 15px rgba(0, 229, 255, 0.04);
+  color: var(--fg);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18), inset 0 0 15px color-mix(in srgb, var(--ac) 5%, transparent);
 }
 .datav-panel-header {
   position: relative;
   margin-bottom: 12px;
   padding-bottom: 8px;
-  border-bottom: 1px solid rgba(0, 229, 255, 0.15);
+  border-bottom: 1px solid var(--ln);
 }
 .panel-title-row {
   display: flex;
@@ -1182,19 +1183,19 @@ body.admin-telemetry-mode #v {
   font-size: 0.85rem;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: #00e5ff;
+  color: var(--ac);
 }
 .datav-code {
   font-family: 'Barlow Condensed', monospace;
   font-size: 0.72rem;
-  color: #5b87ad;
+  color: var(--mut);
 }
 
 .datav-corner-bracket {
   position: absolute;
   width: 8px;
   height: 8px;
-  border-color: #00e5ff;
+  border-color: var(--ac);
   pointer-events: none;
 }
 .datav-corner-bracket.tl { top: -14px; left: -14px; border-top: 2px solid; border-left: 2px solid; }
@@ -1250,23 +1251,23 @@ body.admin-telemetry-mode #v {
 .datav-fleet-table th {
   text-align: left;
   padding: 6px 8px;
-  color: #00e5ff;
-  border-bottom: 1.5px solid rgba(0, 229, 255, 0.3);
+  color: var(--ac);
+  border-bottom: 1.5px solid var(--ln);
   font-size: 0.75rem;
   letter-spacing: 0.06em;
 }
 .datav-fleet-table td {
   padding: 8px 8px;
-  border-bottom: 1px solid rgba(0, 229, 255, 0.1);
-  color: #e2f1fd;
+  border-bottom: 1px solid var(--ln);
+  color: var(--fg);
 }
 .datav-fleet-table tr:hover {
-  background: rgba(0, 229, 255, 0.06);
+  background: color-mix(in srgb, var(--ac) 8%, transparent);
 }
 .datav-mini-bar {
   width: 48px;
   height: 5px;
-  background: #061826;
+  background: var(--ln);
   border-radius: 2px;
   overflow: hidden;
   margin-bottom: 2px;
@@ -1274,46 +1275,51 @@ body.admin-telemetry-mode #v {
 .datav-mini-bar i {
   display: block;
   height: 100%;
-  background: #00e5ff;
+  background: var(--ac);
 }
 
-/* Cyber Segmented Fuel / Battery Matrix Gauge */
-.cyber-segmented-gauge {
+/* Segmented Fuel / Battery Matrix Gauge */
+.cyber-segmented-gauge,
+.seg-bar {
   display: inline-flex;
   align-items: center;
   gap: 2px;
 }
-.cyber-segmented-gauge .seg {
+.cyber-segmented-gauge .seg,
+.seg-bar .seg {
   display: inline-block;
   width: 4px;
   height: 11px;
-  background: rgba(0, 229, 255, 0.12);
-  border: 1px solid rgba(0, 229, 255, 0.25);
+  background: color-mix(in srgb, var(--ln) 65%, transparent);
+  border: 1px solid var(--ln);
   border-radius: 1px;
 }
-.cyber-segmented-gauge .seg.on {
-  background: #00e5ff;
-  border-color: #00e5ff;
-  box-shadow: 0 0 4px rgba(0, 229, 255, 0.7);
+.cyber-segmented-gauge .seg.on,
+.seg-bar .seg.on {
+  background: var(--ac);
+  border-color: var(--ac);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--ac) 60%, transparent);
 }
-.cyber-segmented-gauge .seg.on.high {
-  background: #34d399;
-  border-color: #34d399;
-  box-shadow: 0 0 4px rgba(52, 211, 153, 0.7);
+.cyber-segmented-gauge .seg.on.high,
+.seg-bar .seg.on.high {
+  background: var(--ok);
+  border-color: var(--ok);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--ok) 60%, transparent);
 }
-.cyber-segmented-gauge .gauge-val {
+.cyber-segmented-gauge .gauge-val,
+.seg-bar .gauge-val {
   font-family: 'Barlow Condensed', monospace;
   font-weight: 700;
   font-size: 0.82rem;
-  color: #e2f1fd;
+  color: var(--fg);
   margin-left: 5px;
   min-width: 28px;
 }
 
 /* Active Station Target Row in Fleet Status Table */
 .datav-fleet-table tr.stn-selected-row {
-  background: rgba(0, 229, 255, 0.1) !important;
-  border-left: 3px solid #f08a24;
+  background: color-mix(in srgb, var(--ac) 12%, transparent) !important;
+  border-left: 3px solid var(--ac);
 }
 .btn-target {
   font-family: 'Barlow Condensed', monospace !important;
@@ -1321,19 +1327,19 @@ body.admin-telemetry-mode #v {
   letter-spacing: 0.8px !important;
   font-size: 0.75rem !important;
   padding: 3px 8px !important;
-  border: 1px solid #00e5ff !important;
-  color: #00e5ff !important;
-  background: rgba(0, 229, 255, 0.05) !important;
+  border: 1px solid var(--ac) !important;
+  color: var(--ac) !important;
+  background: color-mix(in srgb, var(--ac) 8%, transparent) !important;
 }
 .btn-target:hover {
-  background: rgba(0, 229, 255, 0.2) !important;
-  color: #ffffff !important;
+  background: color-mix(in srgb, var(--ac) 20%, transparent) !important;
+  color: var(--fg) !important;
 }
 .btn-target.active {
-  border-color: #f08a24 !important;
-  color: #f08a24 !important;
-  background: rgba(240, 138, 36, 0.16) !important;
-  box-shadow: 0 0 8px rgba(240, 138, 36, 0.4);
+  border-color: var(--ac2) !important;
+  color: var(--on) !important;
+  background: var(--ac) !important;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ac) 40%, transparent);
 }
 .datav-status-tag {
   display: inline-block;
@@ -1343,14 +1349,14 @@ body.admin-telemetry-mode #v {
   font-weight: 700;
 }
 .datav-status-tag.online {
-  background: rgba(52, 211, 153, 0.15);
-  color: #34d399;
-  border: 1px solid #059669;
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+  color: var(--ok);
+  border: 1px solid var(--ok);
 }
 .datav-status-tag.offline {
-  background: rgba(239, 68, 68, 0.15);
-  color: #f87171;
-  border: 1px solid #dc2626;
+  background: color-mix(in srgb, var(--crit) 15%, transparent);
+  color: var(--crit);
+  border: 1px solid var(--crit);
 }
 
 .datav-globe-card {
@@ -1620,40 +1626,51 @@ body.admin-telemetry-mode #v {
 .matrix-cell.active.lvl-3 { background: #ffffff; box-shadow: 0 0 8px #ffffff; }
 
 /* Technician Slot Diagnostics Grid */
+.datav-tech-panel {
+  min-width: 0;
+  overflow: visible;
+}
+.datav-tech-panel h3 {
+  color: var(--ac) !important;
+}
+.datav-tech-panel small {
+  color: var(--mut) !important;
+}
 .datav-slots-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
   gap: 10px;
   margin-top: 10px;
 }
 .datav-slot-card {
-  background: rgba(4, 18, 36, 0.7);
-  border: 1px solid rgba(0, 229, 255, 0.25);
+  background: var(--bg);
+  border: 1px solid var(--ln);
   border-radius: 4px;
-  padding: 8px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
   transition: all 0.25s ease;
 }
 .datav-slot-card.slot-unlocking {
-  border-color: #34d399 !important;
-  box-shadow: 0 0 18px rgba(52, 211, 153, 0.7) !important;
+  border-color: var(--ok) !important;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--ok) 60%, transparent) !important;
   animation: slotPulseGreen 0.5s infinite alternate;
 }
 .datav-slot-card.slot-recalibrating {
-  border-color: #f08a24 !important;
-  box-shadow: 0 0 16px rgba(240, 138, 36, 0.7) !important;
+  border-color: var(--warn) !important;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--warn) 60%, transparent) !important;
   animation: slotPulseAmber 0.5s infinite alternate;
 }
 .datav-slot-card.slot-restocking {
-  border-color: #00e5ff !important;
-  box-shadow: 0 0 18px rgba(0, 229, 255, 0.7) !important;
+  border-color: var(--ac) !important;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--ac) 60%, transparent) !important;
   animation: slotPulseCyan 0.5s infinite alternate;
 }
 .datav-slot-card.slot-pinging {
-  border-color: #ffffff !important;
-  box-shadow: 0 0 22px #00e5ff !important;
+  border-color: var(--fg) !important;
+  box-shadow: 0 0 22px color-mix(in srgb, var(--ac) 75%, transparent) !important;
   transform: scale(1.03);
 }
 @keyframes slotPulseGreen {
@@ -1757,34 +1774,35 @@ body.admin-telemetry-mode #v {
   border-style: dashed;
 }
 .datav-slot-card.warning {
-  border-color: #f08a24;
+  border-color: var(--warn);
 }
 .slot-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
   font-size: 0.72rem;
   font-family: 'Barlow Condensed', monospace;
 }
-.slot-badge { color: #a8d5fa; }
+.slot-badge { color: var(--ac2); }
 .slot-status-pill {
   padding: 1px 4px;
   border-radius: 2px;
   font-weight: 700;
 }
-.slot-status-pill.rdy { background: rgba(52, 211, 153, 0.2); color: #34d399; }
-.slot-status-pill.chg { background: rgba(0, 229, 255, 0.2); color: #00e5ff; }
-.slot-status-pill.stby { background: rgba(255, 255, 255, 0.1); color: var(--adm-mut); }
+.slot-status-pill.rdy { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.slot-status-pill.chg { background: color-mix(in srgb, var(--ac) 18%, transparent); color: var(--ac); }
+.slot-status-pill.stby { background: color-mix(in srgb, var(--mut) 15%, transparent); color: var(--mut); }
 .slot-body b {
   font-size: 0.82rem;
-  color: #fff;
+  color: var(--fg);
   display: block;
 }
 .slot-metrics {
   display: flex;
   flex-direction: column;
   font-size: 0.72rem;
-  color: var(--adm-mut);
+  color: var(--mut);
   font-family: 'Barlow Condensed', monospace;
   margin-top: 3px;
 }
@@ -1990,6 +2008,7 @@ body.admin-telemetry-mode #v {
   gap: 16px;
   margin-top: 16px;
 }
+.datav-complaints-view .complaints-kpi-row,
 .complaints-kpi-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -2001,17 +2020,17 @@ body.admin-telemetry-mode #v {
 .kpi-card small {
   display: block;
   font-size: 0.75rem;
-  color: var(--adm-mut);
+  color: var(--mut);
   font-family: 'Barlow Condensed', monospace;
   letter-spacing: 0.06em;
 }
 .kpi-card b {
   font-size: 1.6rem;
   font-family: 'Barlow Condensed', monospace;
-  color: #ffffff;
+  color: var(--fg);
 }
 .kpi-card.urgent {
-  border-color: rgba(240, 138, 36, 0.4);
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
 }
 
 .complaints-filter-panel {
@@ -2030,18 +2049,18 @@ body.admin-telemetry-mode #v {
 .search-box input {
   width: 100%;
   padding: 8px 12px;
-  background: #040c17;
-  border: 1px solid rgba(0, 229, 255, 0.3);
+  background: var(--bg);
+  border: 1px solid var(--ln);
   border-radius: 4px;
-  color: #e2f1fd;
+  color: var(--fg);
   font-family: 'Barlow Condensed', monospace;
   font-size: 0.9rem;
   box-sizing: border-box;
 }
 .search-box input:focus {
-  border-color: #00e5ff;
+  border-color: var(--ac);
   outline: none;
-  box-shadow: 0 0 10px rgba(0, 229, 255, 0.25);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ac) 25%, transparent);
 }
 .filter-pills {
   display: flex;
@@ -2049,9 +2068,9 @@ body.admin-telemetry-mode #v {
   flex-wrap: wrap;
 }
 .filter-pill {
-  background: rgba(4, 18, 36, 0.7);
-  border: 1px solid rgba(0, 229, 255, 0.25);
-  color: var(--adm-mut);
+  background: var(--bg);
+  border: 1px solid var(--ln);
+  color: var(--mut);
   padding: 6px 12px;
   border-radius: 4px;
   font-family: 'Barlow Condensed', monospace;
@@ -2061,21 +2080,21 @@ body.admin-telemetry-mode #v {
   transition: all 0.2s;
 }
 .filter-pill:hover {
-  border-color: #00e5ff;
-  color: #00e5ff;
+  border-color: var(--ac);
+  color: var(--ac);
 }
 .filter-pill.active {
-  background: #00e5ff;
-  color: #050d18;
-  border-color: #00e5ff;
-  box-shadow: 0 0 10px rgba(0, 229, 255, 0.35);
+  background: var(--ac);
+  color: var(--on);
+  border-color: var(--ac);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ac) 35%, transparent);
 }
 .station-filter select {
   padding: 7px 10px;
-  background: #040c17;
-  border: 1px solid rgba(0, 229, 255, 0.3);
+  background: var(--bg);
+  border: 1px solid var(--ln);
   border-radius: 4px;
-  color: #00e5ff;
+  color: var(--fg);
   font-family: 'Barlow Condensed', monospace;
   font-size: 0.85rem;
 }
@@ -2097,13 +2116,13 @@ body.admin-telemetry-mode #v {
   gap: 12px;
 }
 .complaint-ticket-card.open {
-  border-color: rgba(240, 138, 36, 0.45);
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
 }
 .complaint-ticket-card.investigating {
-  border-color: rgba(0, 229, 255, 0.45);
+  border-color: color-mix(in srgb, var(--ac) 55%, transparent);
 }
 .complaint-ticket-card.resolved {
-  border-color: rgba(52, 211, 153, 0.3);
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
   opacity: 0.85;
 }
 
@@ -2114,20 +2133,20 @@ body.admin-telemetry-mode #v {
   flex-wrap: wrap;
   gap: 8px;
   padding-bottom: 8px;
-  border-bottom: 1px solid rgba(0, 229, 255, 0.15);
+  border-bottom: 1px solid var(--ln);
 }
 .ticket-code {
   font-family: 'Barlow Condensed', monospace;
   font-size: 1rem;
-  color: #00e5ff;
+  color: var(--ac);
   letter-spacing: 0.06em;
 }
 .ticket-cat-badge {
   padding: 2px 6px;
   border-radius: 3px;
-  background: rgba(0, 229, 255, 0.1);
-  border: 1px solid rgba(0, 229, 255, 0.3);
-  color: #a8d5fa;
+  background: color-mix(in srgb, var(--ac) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ac) 35%, transparent);
+  color: var(--ac2);
   font-size: 0.72rem;
   font-family: 'Barlow Condensed', monospace;
 }
@@ -2140,40 +2159,40 @@ body.admin-telemetry-mode #v {
   letter-spacing: 0.05em;
 }
 .ticket-status-pill.open {
-  background: rgba(240, 138, 36, 0.2);
-  color: #f08a24;
-  border: 1px solid #f08a24;
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
+  color: var(--warn);
+  border: 1px solid var(--warn);
 }
 .ticket-status-pill.investigating {
-  background: rgba(0, 229, 255, 0.2);
-  color: #00e5ff;
-  border: 1px solid #00e5ff;
+  background: color-mix(in srgb, var(--ac) 18%, transparent);
+  color: var(--ac);
+  border: 1px solid var(--ac);
 }
 .ticket-status-pill.resolved {
-  background: rgba(52, 211, 153, 0.2);
-  color: #34d399;
-  border: 1px solid #059669;
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
+  color: var(--ok);
+  border: 1px solid var(--ok);
 }
 .ticket-time {
   font-size: 0.74rem;
-  color: var(--adm-mut);
+  color: var(--mut);
   font-family: 'Barlow Condensed', monospace;
 }
 
 .ticket-issue {
   margin: 0 0 6px;
   font-size: 1.05rem;
-  color: #ffffff;
+  color: var(--fg);
 }
 .ticket-details {
   margin: 0 0 12px;
   font-size: 0.84rem;
-  color: var(--adm-mut);
+  color: var(--mut);
   line-height: 1.4;
   font-style: italic;
-  background: rgba(3, 10, 22, 0.5);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
   padding: 8px 10px;
-  border-left: 2px solid #00e5ff;
+  border-left: 2px solid var(--ac);
   border-radius: 0 4px 4px 0;
 }
 .ticket-meta-grid {
@@ -2186,21 +2205,21 @@ body.admin-telemetry-mode #v {
 .ticket-meta-grid small {
   display: block;
   font-size: 0.68rem;
-  color: var(--adm-mut);
+  color: var(--mut);
 }
 .ticket-meta-grid b {
-  color: #ffffff;
+  color: var(--fg);
 }
 .ticket-actions {
   display: flex;
   gap: 8px;
   margin-top: 4px;
   padding-top: 8px;
-  border-top: 1px dashed rgba(0, 229, 255, 0.15);
+  border-top: 1px dashed var(--ln);
 }
 .resolved-badge {
   font-size: 0.8rem;
-  color: #34d399;
+  color: var(--ok);
   font-family: 'Barlow Condensed', monospace;
   font-weight: 700;
 }
@@ -4727,10 +4746,26 @@ body.pay-sim-mode {
   margin-bottom: 6px;
 }
 
-.sd-events-grid, .sd-ops-grid {
+.sd-events-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: 16px;
+}
+
+.sd-ops-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.sd-ops-wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+  .sd-ops-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .sd-geofence-card {
