@@ -6,7 +6,7 @@ const Geo = require('../js/geofence-core.js');
 test('Geofence constants match firmware config and Haversine computes accurate metres', () => {
   assert.equal(Geo.KIOSK_LAT, 12.923454);
   assert.equal(Geo.KIOSK_LON, 77.501199);
-  assert.equal(Geo.ZONE_RADIUS_M, 1.0);
+  assert.equal(Geo.ZONE_RADIUS_M, 25);
 
   assert.equal(Geo.haversineMeters(Geo.KIOSK_LAT, Geo.KIOSK_LON, Geo.KIOSK_LAT, Geo.KIOSK_LON), 0);
   const d = Geo.haversineMeters(Geo.KIOSK_LAT, Geo.KIOSK_LON, Geo.KIOSK_LAT + 0.005, Geo.KIOSK_LON);

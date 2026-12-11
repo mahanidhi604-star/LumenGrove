@@ -9,7 +9,7 @@
   // Matches GEO_fencing_esp32/src/config.h
   const KIOSK_LAT = 12.923454;
   const KIOSK_LON = 77.501199;
-  const ZONE_RADIUS_M = 1.0;
+  const ZONE_RADIUS_M = 25;
   const OFFLINE_TIMEOUT_MS = 30000;
   const DEFAULT_DEBOUNCE_COUNT = 3;
 
